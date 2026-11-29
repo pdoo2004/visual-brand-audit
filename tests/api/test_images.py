@@ -1,0 +1,103 @@
+"""Tests for GET /api/v1/images/{image_id}/file: the results UI shows the uploaded picture."""
+
+from __future__ import annotations
+
+import io
+import uuid
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from brandlens.api import db as database
+from brandlens.api.app import create_app
+from brandlens.api.config import Settings
+
+
+@pytest.fixture
+def client(tmp_path: Path):
+    settings = Settings(
+        db_path=tmp_path / "test.db",
+        upload_dir=tmp_path / "raw",
+        processed_dir=tmp_path / "processed",
+        rubric_path=Path("config/brand_standards.json"),
+    )
+    with TestClient(create_app(settings)) as c:
+        c.db_path = settings.db_path
+        c.tmp = tmp_path
+        yield c
+
+
+def _jpeg_bytes() -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 48), (200, 120, 40)).save(buffer, format="JPEG")
+    return buffer.getvalue()
+
+
+def _add_image(client, raw_path: Path | None) -> str:
+    job_id = str(uuid.uuid4())
+    with database.get_conn(client.db_path) as conn:
+        database.create_job(conn, job_id=job_id, rubric_id="default-v1-draft")
+        return database.create_image(
+            conn, job_id=job_id, ordinal=0, source="upload:a.jpg",
+            raw_path=str(raw_path) if raw_path else None,
+        )
+
+
+def test_returns_the_original_bytes_with_the_right_type(client):
+    path = client.tmp / "a.jpg"
+    path.write_bytes(_jpeg_bytes())
+    image_id = _add_image(client, path)
+
+    response = client.get(f"/api/v1/images/{image_id}/file")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.content == path.read_bytes()
+
+
+def test_content_type_follows_the_bytes_not_the_file_name(client):
+    path = client.tmp / "photo.jpg"  # named .jpg but actually a PNG
+    buffer = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(buffer, format="PNG")
+    path.write_bytes(buffer.getvalue())
+    image_id = _add_image(client, path)
+
+    assert client.get(f"/api/v1/images/{image_id}/file").headers["content-type"] == "image/png"
+
+
+def test_unknown_malformed_and_missing_file_are_all_404(client):
+    missing = _add_image(client, client.tmp / "gone.jpg")  # row exists, file does not
+    no_path = _add_image(client, None)
+    for image_id in (str(uuid.uuid4()), "not-a-uuid", missing, no_path):
+        response = client.get(f"/api/v1/images/{image_id}/file")
+        assert response.status_code == 404, image_id
+        assert response.json()["detail"]["code"] == "NOT_FOUND"
+
+
+def test_a_file_that_is_not_an_image_is_not_served(client):
+    path = client.tmp / "notes.jpg"
+    path.write_text("<script>alert(1)</script>")
+    image_id = _add_image(client, path)
+
+    assert client.get(f"/api/v1/images/{image_id}/file").status_code == 404
+
+
+def test_upload_then_fetch_round_trip(client):
+    data = _jpeg_bytes()
+    accepted = client.post(
+        "/api/v1/analyses/uploads",
+        files=[("files", ("shot.jpg", data, "image/jpeg"))],
+        data={"rubric_id": "default-v1-draft"},
+    )
+    assert accepted.status_code == 202
+    job_id = accepted.json()["job_id"]
+
+    results = client.get(f"/api/v1/jobs/{job_id}/results").json()
+    image_id = results["images"][0]["image_id"]
+    response = client.get(f"/api/v1/images/{image_id}/file")
+
+    assert response.status_code == 200
+    assert response.content == data
