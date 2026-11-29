@@ -110,6 +110,42 @@ def test_total_size_over_limit_is_rejected_while_reading(tmp_path):
         assert _no_job_created(tmp_path)
 
 
+def _oversized_png(extra: int) -> bytes:
+    # Valid PNG signature (passes the sniff) padded to a size far over the per-file cap.
+    return _png() + b"\x00" * extra
+
+
+def test_total_size_counts_real_size_of_oversized_file(tmp_path):
+    png = _png()
+    per_file = len(png) * 4
+    # The oversized file is ~22x a normal one. The old capped read counted it as only
+    # per_file + 1, so (small + capped) = ~5x stayed under the 8x total and got a 202.
+    with _make_client(tmp_path, max_file_bytes=per_file, max_total_bytes=per_file * 2) as c:
+        files = [
+            ("files", ("small.png", png, "image/png")),
+            ("files", ("huge.png", _oversized_png(len(png) * 20), "image/png")),
+        ]
+        r = _post(c, files)
+        assert r.status_code == 413
+        assert r.json()["detail"]["code"] == "FILE_TOO_LARGE"
+        assert "total upload limit" in r.json()["detail"]["message"]
+        assert _no_job_created(tmp_path)
+
+
+def test_oversized_file_is_still_rejected_per_file_when_total_is_ok(tmp_path):
+    png = _png()
+    with _make_client(
+        tmp_path, max_file_bytes=len(png) * 4, max_total_bytes=len(png) * 100
+    ) as c:
+        files = [
+            ("files", ("ok.png", png, "image/png")),
+            ("files", ("huge.png", _oversized_png(len(png) * 20), "image/png")),
+        ]
+        r = _post(c, files)
+        assert r.status_code == 202
+        assert [x["filename"] for x in r.json()["rejected"]] == ["huge.png"]
+
+
 def test_declared_content_length_over_limit_is_refused_before_parsing(tmp_path):
     with _make_client(tmp_path, max_file_bytes=1024, max_total_bytes=1024) as c:
         r = c.post(

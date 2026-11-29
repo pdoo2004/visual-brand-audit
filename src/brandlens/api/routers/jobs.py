@@ -199,7 +199,7 @@ async def submit_upload(
     for f in files:
         name = _display_name(f.filename)
         data = await f.read(limits.max_file_bytes + 1)
-        total_bytes += len(data)
+        total_bytes += max(f.size or 0, len(data))
         if total_bytes > limits.max_total_bytes:
             raise HTTPException(
                 status_code=413,
