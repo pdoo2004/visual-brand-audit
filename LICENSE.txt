@@ -1,7 +1,9 @@
   This license applies to brandlens, a Python package for image preprocessing 
 and photography standards analysis for visual brand evaluation.
 
-Copyright (C) 2025 Bhochhibhoya (sbhochhi@vt.edu)
+Copyright (C) 2025 Priuyankaa Balaji (pribalaji@vt.edu), Sanish Bhochhibhoya (sbhochhi@vt.edu),
+                   Peter Do (pdoo2004@vt.edu), Bilal Masood (bilalm22@vt.edu),
+                   Gopala Krishna Mattaparthi (krishna2026@vt.edu)
 
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
