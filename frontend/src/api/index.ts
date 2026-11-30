@@ -1,5 +1,14 @@
 export { ApiError, errorMessage } from "./errors";
-export { getImageFeedback, getJobResults, getJobStatus, getRubrics, submitFeedback, submitUpload, submitUrl} from "./endpoints";export { isTerminalJobState } from "./schemas";
+export {
+  getImageFeedback,
+  getJobResults,
+  getJobStatus,
+  getRubrics,
+  submitFeedback,
+  submitUpload,
+  submitUrl,
+} from "./endpoints";
+export { isTerminalJobState, rejectedUploadSchema } from "./schemas";
 export type {
   ApiErrorCode,
   CriterionResult,
@@ -11,6 +20,7 @@ export type {
   JobResults,
   JobState,
   JobStatus,
+  RejectedUpload,
   RubricList,
   Verdict,
 } from "./schemas";

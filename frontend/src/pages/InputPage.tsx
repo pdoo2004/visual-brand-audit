@@ -86,7 +86,9 @@ export default function InputPage() {
             maxPages,
           })
         : await submitUpload({ files, rubricId: rubric.rubricId, criterionIds });
-      navigate(`/jobs/${job.job_id}`);
+            // Files the server refused (wrong type, too large) travel with the navigation so the
+      // progress page can tell the user which ones were skipped.
+      navigate(`/jobs/${job.job_id}`, { state: job.rejected.length > 0 ? { rejected: job.rejected } : undefined });
     } catch (err) {
       setSubmitError(errorMessage(err));
       setSubmitting(false);
