@@ -45,6 +45,12 @@ class Settings:
     subject_detector_device: int = -1  # -1 = CPU
     # When multiple detections pass the confidence filter: review | highest_confidence | largest_area
     subject_multi_policy: str = "highest_confidence"
+    # Upload limits (SCRUM-161). The per-file size matches the interface contract and the
+    # frontend (10 MB); the pixel cap matches preprocessing.image_io.load_image (25 MP).
+    max_file_bytes: int = 10 * 1024 * 1024
+    max_files_per_request: int = 20
+    max_total_bytes: int = 100 * 1024 * 1024
+    max_image_pixels: int = 25_000_000
 
     def __post_init__(self) -> None:
         if self.analyzer not in ("placeholder", "pipeline"):
@@ -61,6 +67,17 @@ class Settings:
                 "review, highest_confidence, largest_area, "
                 f"got {self.subject_multi_policy!r}"
             )
+        for name in (
+            "max_file_bytes",
+            "max_files_per_request",
+            "max_total_bytes",
+            "max_image_pixels",
+        ):
+            value = getattr(self, name)
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{name} must be a positive integer, got {value!r}")
+        if self.max_total_bytes < self.max_file_bytes:
+            raise ValueError("max_total_bytes must be at least max_file_bytes")
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -92,4 +109,14 @@ class Settings:
             subject_multi_policy=os.getenv(
                 "BRANDLENS_SUBJECT_MULTI_POLICY", cls.subject_multi_policy
             ).strip().lower(),
+            max_file_bytes=int(os.getenv("BRANDLENS_MAX_FILE_BYTES", str(cls.max_file_bytes))),
+            max_files_per_request=int(
+                os.getenv("BRANDLENS_MAX_FILES_PER_REQUEST", str(cls.max_files_per_request))
+            ),
+            max_total_bytes=int(
+                os.getenv("BRANDLENS_MAX_TOTAL_BYTES", str(cls.max_total_bytes))
+            ),
+            max_image_pixels=int(
+                os.getenv("BRANDLENS_MAX_IMAGE_PIXELS", str(cls.max_image_pixels))
+            ),
         )

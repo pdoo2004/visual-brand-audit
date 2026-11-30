@@ -77,6 +77,14 @@ export type RubricInfo = z.infer<typeof rubricInfoSchema>;
 export const rubricListSchema = z.object({ rubrics: z.array(rubricInfoSchema) });
 export type RubricList = z.infer<typeof rubricListSchema>;
 
+/** A file the server refused from an upload (the rest of the batch is still analyzed). */
+export const rejectedUploadSchema = z.object({
+  filename: z.string(),
+  code: z.string(),
+  message: z.string(),
+});
+export type RejectedUpload = z.infer<typeof rejectedUploadSchema>;
+
 // ---- Jobs (POST /analyses/uploads, GET /jobs/{id}) ---------------------------------------
 
 export const jobAcceptedSchema = z.object({
@@ -85,6 +93,7 @@ export const jobAcceptedSchema = z.object({
   input_type: z.enum(["upload", "url"]),
   created_at: z.string(),
   status_url: z.string(),
+  rejected: z.array(rejectedUploadSchema).default([]), // uploads only
 });
 export type JobAccepted = z.infer<typeof jobAcceptedSchema>;
 
@@ -146,6 +155,8 @@ export const imageResultSchema = z.object({
   source: z.string(), // "upload:name.jpg" or an image URL
   status: imageStatusSchema,
   reject_reason: rejectReasonSchema.nullish(),
+  error_code: z.string().nullish(),
+  error_message: z.string().nullish(),
   overall_score: z.number().nullable(),
   flagged: z.boolean().default(false),
   measurements: z.record(z.string(), z.unknown()).nullish(), // provisional keys

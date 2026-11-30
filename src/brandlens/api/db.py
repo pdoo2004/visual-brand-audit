@@ -432,6 +432,11 @@ def get_job_latest_feedback(
 def image_exists(conn: sqlite3.Connection, image_id: str) -> bool:
     return conn.execute("SELECT 1 FROM images WHERE image_id = ?", (image_id,)).fetchone() is not None
 
+def get_image_raw_path(conn: sqlite3.Connection, image_id: str) -> str | None:
+    """Where the originally uploaded file is stored, or None for an unknown image."""
+    row = conn.execute("SELECT raw_path FROM images WHERE image_id = ?", (image_id,)).fetchone()
+    return None if row is None else row["raw_path"]
+
 
 def image_has_criterion(conn: sqlite3.Connection, image_id: str, criterion_id: str) -> bool:
     """True when the image has a stored result for this criterion (feedback target check)."""

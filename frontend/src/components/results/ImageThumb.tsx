@@ -1,13 +1,23 @@
+import { useState } from "react";
 import type { ImageResult } from "../../api";
 import { imageUrl } from "../../config/images";
 import { displayName } from "../../lib/results";
 
-/** The picture, or a labelled placeholder while the backend cannot serve images. */
+/** The picture, or a labelled placeholder when it cannot be loaded. */
 export default function ImageThumb({ image, className = "" }: { image: ImageResult; className?: string }) {
+  const [failed, setFailed] = useState(false);
   const url = imageUrl(image);
   const name = displayName(image.source);
-  if (url) {
-    return <img src={url} alt={name} className={`object-cover ${className}`} />;
+  if (url && !failed) {
+    return (
+      <img
+        src={url}
+        alt={name}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className={`object-cover ${className}`}
+      />
+    );
   }
   return (
     <div
