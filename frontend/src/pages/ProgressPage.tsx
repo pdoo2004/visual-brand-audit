@@ -1,5 +1,6 @@
-import { Link, Navigate, useParams } from "react-router-dom";
-import { Button, Card, ProgressBar } from "../components/ui";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import { z } from "zod";
+import { rejectedUploadSchema } from "../api";import { Button, Card, ProgressBar } from "../components/ui";
 import { useJobStatus } from "../hooks/useJobStatus";
 import { headline, progressPercent, stageStatuses, STAGES, stateLabel, type StageStatus } from "../lib/jobStages";
 
@@ -8,6 +9,13 @@ const stageStyles: Record<StageStatus, { label: string; classes: string; marker:
   active: { label: "In progress", classes: "text-brand-600", marker: "●" },
   waiting: { label: "Waiting", classes: "text-text-muted", marker: "○" },
 };
+
+/** Files the server refused at upload time, passed along by the input page (absent after a refresh). */
+function rejectedFromState(state: unknown) {
+  const rejected = (state as { rejected?: unknown } | null)?.rejected;
+  const parsed = z.array(rejectedUploadSchema).safeParse(rejected);
+  return parsed.success ? parsed.data : [];
+}
 
 export default function ProgressPage() {
   const { jobId } = useParams();
@@ -18,7 +26,7 @@ export default function ProgressPage() {
 
 function JobProgressView({ jobId }: { jobId: string }) {
   const { status, failure, reconnecting, retry } = useJobStatus(jobId);
-
+  const rejected = rejectedFromState(useLocation().state);
   const state = status?.status;
   const finished = state === "completed" || state === "completed_with_errors";
   const jobFailed = state === "failed";
@@ -32,6 +40,20 @@ function JobProgressView({ jobId }: { jobId: string }) {
         {status && status.progress.images_total > 0 && ` · ${status.progress.images_total} images queued`}
       </p>
 
+      {rejected.length > 0 && (
+        <div role="status" className="mt-6 rounded-card border border-line bg-status-review-bg p-4 text-sm text-status-review">
+          <p className="font-medium">
+            {rejected.length} {rejected.length === 1 ? "file was" : "files were"} not accepted and will not be analyzed:
+          </p>
+          <ul className="mt-1 list-disc pl-5">
+            {rejected.map((r) => (
+              <li key={r.filename}>
+                {r.filename}: {r.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <Card className="mt-6 flex flex-col gap-4">
         {!status && !failure && <p className="text-sm text-text-muted">Checking job status…</p>}
 

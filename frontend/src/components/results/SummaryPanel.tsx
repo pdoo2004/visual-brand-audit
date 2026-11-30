@@ -1,7 +1,9 @@
 import type { JobResults } from "../../api";
 import { Card, SourceTag } from "../ui";
 import { criterionName, formatScore } from "../../lib/results";
-import { batchStats } from "../../lib/summary";
+import { batchStats, criterionBands } from "../../lib/summary";
+import CriterionBandsChart from "./CriterionBandsChart";
+import ScoreHistogram from "./ScoreHistogram";
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
@@ -25,7 +27,6 @@ function Bar({ percent }: { percent: number }) {
 /** Batch summary: counts, average score, score distribution, and average per criterion. */
 export default function SummaryPanel({ results }: { results: JobResults }) {
   const stats = batchStats(results);
-  const maxBucket = Math.max(1, ...stats.distribution.map((b) => b.count));
 
   return (
     <section aria-label="Batch summary" className="mt-6 flex flex-col gap-4">
@@ -48,15 +49,10 @@ export default function SummaryPanel({ results }: { results: JobResults }) {
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
             <h2 className="text-lg font-semibold">Score distribution</h2>
-            <ul className="mt-3 flex flex-col gap-2">
-              {stats.distribution.map((b) => (
-                <li key={b.bucket} className="flex items-center gap-3 text-sm">
-                  <span className="w-16 shrink-0 text-text-muted tabular-nums">{b.bucket.replace("-", "–")}</span>
-                  <Bar percent={(b.count / maxBucket) * 100} />
-                  <span className="w-6 shrink-0 text-right tabular-nums">{b.count}</span>
-                </li>
-              ))}
-            </ul>
+            <p className="text-sm text-text-muted">Number of images in each overall-score range</p>
+            <div className="mt-3">
+              <ScoreHistogram distribution={stats.distribution} />
+            </div>
           </Card>
 
           <Card>
@@ -84,6 +80,14 @@ export default function SummaryPanel({ results }: { results: JobResults }) {
             )}
           </Card>
         </div>
+      )}
+
+      {stats.hasRealScores && (
+        <Card>
+          <h2 className="text-lg font-semibold">Results by criterion</h2>
+          <p className="text-sm text-text-muted">How many images failed, need review, or passed each criterion</p>
+          <CriterionBandsChart rows={criterionBands(results.images)} />
+        </Card>
       )}
     </section>
   );
