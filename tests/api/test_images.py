@@ -26,6 +26,8 @@ def client(tmp_path: Path):
     with TestClient(create_app(settings)) as c:
         c.db_path = settings.db_path
         c.tmp = tmp_path
+        c.upload_dir = settings.upload_dir
+
         yield c
 
 
@@ -34,6 +36,12 @@ def _jpeg_bytes() -> bytes:
     Image.new("RGB", (64, 48), (200, 120, 40)).save(buffer, format="JPEG")
     return buffer.getvalue()
 
+def _write_upload(client, name: str, data: bytes) -> Path:
+    """Write a file where real uploads are stored (inside the upload dir)."""
+    client.upload_dir.mkdir(parents=True, exist_ok=True)
+    path = client.upload_dir / name
+    path.write_bytes(data)
+    return path
 
 def _add_image(client, raw_path: Path | None) -> str:
     job_id = str(uuid.uuid4())
@@ -46,8 +54,7 @@ def _add_image(client, raw_path: Path | None) -> str:
 
 
 def test_returns_the_original_bytes_with_the_right_type(client):
-    path = client.tmp / "a.jpg"
-    path.write_bytes(_jpeg_bytes())
+    path = _write_upload(client, "a.jpg", _jpeg_bytes())
     image_id = _add_image(client, path)
 
     response = client.get(f"/api/v1/images/{image_id}/file")
@@ -59,14 +66,12 @@ def test_returns_the_original_bytes_with_the_right_type(client):
 
 
 def test_content_type_follows_the_bytes_not_the_file_name(client):
-    path = client.tmp / "photo.jpg"  # named .jpg but actually a PNG
     buffer = io.BytesIO()
     Image.new("RGB", (8, 8)).save(buffer, format="PNG")
-    path.write_bytes(buffer.getvalue())
+    path = _write_upload(client, "photo.jpg", buffer.getvalue())  # named .jpg but actually a PNG
     image_id = _add_image(client, path)
 
     assert client.get(f"/api/v1/images/{image_id}/file").headers["content-type"] == "image/png"
-
 
 def test_unknown_malformed_and_missing_file_are_all_404(client):
     missing = _add_image(client, client.tmp / "gone.jpg")  # row exists, file does not
@@ -78,8 +83,7 @@ def test_unknown_malformed_and_missing_file_are_all_404(client):
 
 
 def test_a_file_that_is_not_an_image_is_not_served(client):
-    path = client.tmp / "notes.jpg"
-    path.write_text("<script>alert(1)</script>")
+    path = _write_upload(client, "notes.jpg", b"<script>alert(1)</script>")
     image_id = _add_image(client, path)
 
     assert client.get(f"/api/v1/images/{image_id}/file").status_code == 404
@@ -101,3 +105,11 @@ def test_upload_then_fetch_round_trip(client):
 
     assert response.status_code == 200
     assert response.content == data
+
+def test_a_file_outside_the_upload_dir_is_not_served(client):
+    outside = client.tmp / "outside" / "secret.jpg"  # tmp_path/outside is not under tmp_path/raw
+    outside.parent.mkdir()
+    outside.write_bytes(_jpeg_bytes())
+    image_id = _add_image(client, outside)
+
+    assert client.get(f"/api/v1/images/{image_id}/file").status_code == 404
