@@ -37,6 +37,7 @@ def _media_type(head: bytes) -> str | None:
 )
 def get_image_file(image_id: str, request: Request) -> FileResponse:
     db_path: Path = request.app.state.db_path
+    upload_root = Path(request.app.state.upload_dir).resolve()
     not_found = HTTPException(
         status_code=404,
         detail=_error(ErrorCode.NOT_FOUND, f"Image {image_id!r} not found."),
@@ -50,9 +51,12 @@ def get_image_file(image_id: str, request: Request) -> FileResponse:
         raw_path = database.get_image_raw_path(conn, image_id)
 
     # The path comes from our own database (written at upload time), not from the request.
-    if not raw_path or not Path(raw_path).is_file():
+    # As a second safeguard, only serve files that live inside the upload directory.
+    if not raw_path:
         raise not_found
-    path = Path(raw_path)
+    path = Path(raw_path).resolve()
+    if not path.is_relative_to(upload_root) or not path.is_file():
+        raise not_found
     with path.open("rb") as handle:
         media_type = _media_type(handle.read(16))
     if media_type is None:
