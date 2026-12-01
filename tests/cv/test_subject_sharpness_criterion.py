@@ -7,9 +7,9 @@ import numpy as np
 import pytest
 from PIL import Image, ImageFilter
 
+from brandlens.cv.criteria.subject_sharpness_criterion import SubjectSharpnessCriterion
 from brandlens.cv.cv_input import CVInput
 from brandlens.cv.subject.region import SubjectRegion
-from brandlens.cv.criteria.subject_sharpness_criterion import SubjectSharpnessCriterion
 
 
 def region(*coords, **kwargs):

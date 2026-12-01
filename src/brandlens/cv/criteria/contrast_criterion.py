@@ -4,9 +4,9 @@ from typing import Any
 
 import numpy as np
 
-from ._intensity import get_intensity, measure_fractions, validate_cutoffs
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
+from ._intensity import get_intensity, measure_fractions, validate_cutoffs
 
 
 class ContrastCriterion(CriterionBase):
