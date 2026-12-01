@@ -1,0 +1,29 @@
+{
+  "run_type": "fresh_inference",
+  "created_utc": "2026-12-01T16:39:03.668062+00:00",
+  "model_id": "PekingU/rtdetr_r18vd",
+  "detector_confidence": 0.5,
+  "selector_settings": {
+    "min_confidence": 0.7,
+    "labels": null,
+    "multi_policy": "highest_confidence"
+  },
+  "score_cutoff": 60,
+  "standardization_max_size": [
+    2048,
+    2048
+  ],
+  "manifest_sha256": "0ab882f7249b831b469f8e4b511b496b3c88d0a824a7670fcffea0852f44109c",
+  "rubric_file_sha256": "7e391a3d28ca17a8620eb6b0c059b24d0c888e2c7184695b22451bd9381f5b39",
+  "n_images": 30,
+  "seconds": 66.7746547999559,
+  "versions": {
+    "torch": "2.15.0",
+    "torchvision": "0.29.2",
+    "transformers": "5.24.1",
+    "Pillow": "12.3.0",
+    "numpy": "2.5.4",
+    "scikit-learn": "1.9.1",
+    "pandas": "3.0.6"
+  }
+}
