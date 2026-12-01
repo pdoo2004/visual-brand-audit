@@ -7,8 +7,8 @@ from pathlib import Path
 from PIL import Image
 
 from brandlens.api.schemas.results import CriterionResult
-from brandlens.cv.brightness_criterion import BrightnessCriterion
-from brandlens.cv.contrast_criterion import ContrastCriterion
+from brandlens.cv.criteria.brightness_criterion import BrightnessCriterion
+from brandlens.cv.criteria.contrast_criterion import ContrastCriterion
 from brandlens.cv.cv_input import CVInput
 from brandlens.scoring import score_image
 from brandlens.vlm.validate import ParsedCriterion
@@ -128,29 +128,34 @@ class TestScoringEngine(unittest.TestCase):
             0.0,
         )
 
-    def test_palette_distance_maps_through_configured_maximum(self):
+    def test_palette_distance_passes_at_or_below_configured_maximum(self):
         rubric = _rubric(
             _criterion(
                 "color_palette_fit",
                 "cv",
                 1,
-                {"palette_distance_max": 20},
+                {"palette_distance_max": 40},
                 ["dominant_colors", "palette_distance"],
             )
         )
-        scored = score_image(
-            rubric,
-            cv_results={
-                "color_palette_fit": {
-                    "dominant_colors": [{"hex": "#004977"}],
-                    "palette_distance": 5,
-                }
-            },
-        )
-        row = scored.criteria[0]
-        self.assertEqual(row.rule_id, "linear_distance_to_0_100")
-        self.assertAlmostEqual(row.score, 75.0)
-        self.assertIn("palette_distance_max", row.evidence[0])
+        for distance, expected in ((36.8, 100.0), (40.0, 100.0), (40.1, 0.0)):
+            with self.subTest(distance=distance):
+                scored = score_image(
+                    rubric,
+                    cv_results={
+                        "color_palette_fit": {
+                            "dominant_colors": [{"hex": "#004977"}],
+                            "palette_distance": distance,
+                        }
+                    },
+                )
+                row = scored.criteria[0]
+                self.assertEqual(row.rule_id, "pass_fail_thresholds")
+                self.assertEqual(row.score, expected)
+                self.assertEqual(scored.overall_score, expected)
+                self.assertIn("palette_distance_max", row.evidence[0])
+                if expected == 0.0:
+                    self.assertIn("exceeds palette_distance_max", row.reasons[0])
 
         unset = _rubric(
             _criterion(

@@ -7,9 +7,9 @@ from math import hypot
 import pytest
 from PIL import Image
 
+from brandlens.cv.criteria.subject_framing_criterion import SubjectFramingCriterion
 from brandlens.cv.cv_input import CVInput
 from brandlens.cv.subject.region import SubjectRegion
-from brandlens.cv.subject_framing_criterion import SubjectFramingCriterion
 
 
 def region(*coords, **kwargs):

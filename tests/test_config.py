@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 from brandlens.config import ConfigurationError, load_cv_config
-from brandlens.cv.brightness_criterion import BrightnessCriterion
+from brandlens.cv.criteria.brightness_criterion import BrightnessCriterion
 from brandlens.cv.cv_input import CVInput
 
 ROOT = Path(__file__).resolve().parents[1]

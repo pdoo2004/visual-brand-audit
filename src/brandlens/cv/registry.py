@@ -5,11 +5,11 @@ Settings, defaults, output units, descriptions, and input requirements belong
 inside each criterion. This file contains no copies of those specifications.
 """
 
-from .brightness_criterion import BrightnessCriterion
-from .color_palette_criterion import ColorPaletteCriterion
-from .contrast_criterion import ContrastCriterion
-from .subject_framing_criterion import SubjectFramingCriterion
-from .subject_sharpness_criterion import SubjectSharpnessCriterion
+from .criteria.brightness_criterion import BrightnessCriterion
+from .criteria.color_palette_criterion import ColorPaletteCriterion
+from .criteria.contrast_criterion import ContrastCriterion
+from .criteria.subject_framing_criterion import SubjectFramingCriterion
+from .criteria.subject_sharpness_criterion import SubjectSharpnessCriterion
 
 _IMPLEMENTATIONS = (
     BrightnessCriterion,

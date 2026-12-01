@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from brandlens.cv._intensity import (
+from brandlens.cv.criteria._intensity import (
     get_intensity,
     measure_fractions,
     validate_cutoffs,

@@ -13,8 +13,8 @@ import numpy as np
 from scipy.spatial.distance import cdist
 from sklearn.cluster import KMeans
 
-from .criterion_base import CriterionBase
-from .cv_input import CVInput
+from ..criterion_base import CriterionBase
+from ..cv_input import CVInput
 
 
 class ColorPaletteCriterion(CriterionBase):
