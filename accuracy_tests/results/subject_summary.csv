@@ -1,0 +1,2 @@
+n_images,n_reference_boxes,iou_threshold,n_localization_hits,localization_agreement,mean_iou_missing_predictions_as_zero,n_selected_regions,selection_coverage,n_unsure_references_excluded,n_verified_absent_references,false_selections_on_absent_references
+30,24,0.5,21,0.875,0.7936968813661895,26,0.8666666666666667,6,0,0

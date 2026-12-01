@@ -1,0 +1,31 @@
+image_id,image_file,subject_status,subject_name,xmin,ymin,xmax,ymax,notes
+P01,photos/P01_01-coffee-shop.jpg,present,latte cup and surface,0.4,0.34,0.78,0.8,Approximate visual reference box; not model output.
+P02,photos/P02_02-glass-office.jpg,unsure,,,,,,No unique primary reference subject asserted. Not a verified absent-subject example.
+P03,photos/P03_03-neon-city.jpg,unsure,,,,,,No unique primary reference subject asserted. Not a verified absent-subject example.
+P04,photos/P04_04-dim-portrait.jpg,present,visible person,0.03,0.2,0.78,1,Approximate visual reference box; not model output.
+P05,photos/P05_05-overexposed-sunlight.jpg,present,visible person,0.32,0.14,0.76,1,Approximate visual reference box; not model output.
+P06,photos/P06_06-foggy-low-contrast.jpg,unsure,,,,,,No unique primary reference subject asserted. Not a verified absent-subject example.
+P07,photos/P07_07-cold-blue-office.jpg,present,foreground brown chair,0.55,0.43,1,1,Approximate visual reference box; not model output.
+P08,photos/P08_08-motion-blur.jpg,present,visible person,0.02,0.08,0.97,1,Approximate visual reference box; not model output.
+P09,photos/P09_09-tight-crop.jpg,present,visible part of head and face,0.4,0,1,0.91,Approximate visual reference box; not model output.
+P10,photos/P10_10-warm-portrait.jpg,present,visible person and hair,0.22,0,0.97,1,Approximate visual reference box; not model output.
+P11,photos/P11_il-std-ph-8.png,present,visible person,0.5,0.08,1,1,Approximate visual reference box; not model output.
+P12,photos/P12_il-std-ph-9.png,present,visible person,0.34,0.15,0.94,1,Approximate visual reference box; not model output.
+P13,photos/P13_il-std-ph-11.png,unsure,,,,,,No unique primary reference subject asserted. Not a verified absent-subject example.
+P14,photos/P14_il-std-ph-12.png,present,visible person,0,0,0.64,1,Approximate visual reference box; not model output.
+P15,photos/P15_il-std-ph-13.png,unsure,,,,,,No unique primary reference subject asserted. Not a verified absent-subject example.
+P16,photos/P16_il-std-ph-14.png,present,visible person,0.15,0,0.81,1,Approximate visual reference box; not model output.
+P17,photos/P17_il-std-ph-15.png,present,visible person,0.32,0.28,0.94,1,Approximate visual reference box; not model output.
+P18,photos/P18_il-std-ph-16.png,present,main distant rock formation,0.19,0.18,0.86,0.76,Approximate visual reference box; not model output.
+P19,photos/P19_il-std-ph-17.png,unsure,,,,,,No unique primary reference subject asserted. Not a verified absent-subject example.
+P20,photos/P20_il-std-ph-18.png,present,"large straw hat, the visual focal object",0.34,0.04,0.8,0.84,Approximate visual reference box; not model output.
+P21,photos/P21_il-std-ph-20.png,present,stemmed glass and drink surface,0.37,0.5,0.72,1,Approximate visual reference box; not model output.
+P22,photos/P22_il-std-ph-21.png,present,foreground wrapped fist,0.43,0.28,0.77,0.75,Approximate visual reference box; not model output.
+P23,photos/P23_il-std-ph-24.png,present,dancing pair as the primary interaction,0.18,0.14,0.61,0.97,Approximate visual reference box; not model output.
+P24,photos/P24_il-std-ph-26.png,present,seated pair,0.4,0.39,0.94,0.93,Approximate visual reference box; not model output.
+P25,photos/P25_il-std-ph-EditingDo1.png,present,visible person,0.25,0.01,0.66,1,Approximate visual reference box; not model output.
+P26,photos/P26_il-std-ph-EditingDont1-new.png,present,visible person,0.25,0.01,0.66,1,Approximate visual reference box; not model output.
+P27,photos/P27_il-std-ph-EditingDo2-new.png,present,seated person,0.17,0.12,0.74,0.99,Approximate visual reference box; not model output.
+P28,photos/P28_il-std-ph-EditingDont2.png,present,seated person,0.17,0.12,0.74,0.99,Approximate visual reference box; not model output.
+P29,photos/P29_il-std-ph-EditingDo3.png,present,mug,0.24,0.17,0.67,0.83,Approximate visual reference box; not model output.
+P30,photos/P30_il-std-ph-EditingDont3.png,present,visible mug,0.06,0,0.72,0.93,Approximate visual reference box; not model output.

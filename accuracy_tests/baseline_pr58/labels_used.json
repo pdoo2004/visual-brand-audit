@@ -1,0 +1,6 @@
+{
+  "created_utc": "2026-12-01T16:31:24.322293+00:00",
+  "cv_labels_sha256": "01b64155b66137d106c2e0fb6b769f352e3cacf17a1ac249d865f3cb1f3b0636",
+  "subject_labels_sha256": "e106aa530897b8e168aa39fe936cbb011ec4590b4969b3a041a12feebbafc95c",
+  "note": "References are loaded at comparison time. Review labels are excluded; unavailable predictions are reported separately."
+}

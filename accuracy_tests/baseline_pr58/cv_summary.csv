@@ -1,0 +1,6 @@
+criterion,n_images,n_compared,n_correct,agreement,fail_precision,fail_recall,fail_f1,reference_review_excluded,unavailable_all_images,unavailable_decisive_references,agreement_with_unavailable_counted_incorrect,tp_fail,fp_fail,fn_fail,tn_pass
+brightness,30,25,25,1.0,1.0,1.0,1.0,5,0,0,1.0,1,0,0,24
+contrast,30,29,24,0.8275862068965517,0.25,0.3333333333333333,0.2857142857142857,1,0,0,0.8275862068965517,1,3,2,23
+palette,30,15,10,0.6666666666666666,1.0,0.16666666666666666,0.2857142857142857,15,0,0,0.6666666666666666,1,0,5,9
+framing,30,22,8,0.36363636363636365,0.13333333333333333,0.6666666666666666,0.2222222222222222,5,4,3,0.32,2,13,1,6
+sharpness,30,22,14,0.6363636363636364,0.0,0.0,0.0,5,5,3,0.56,0,6,2,14
