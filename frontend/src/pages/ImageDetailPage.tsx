@@ -7,6 +7,7 @@ import { Button, Card, StatusBadge } from "../components/ui";
 import { useImageFeedback } from "../hooks/useImageFeedback";
 import { useJobResults } from "../hooks/useJobResults";
 import { criterionName, displayName, formatScore, hasScores, imageStatus, isScored, skippedReason } from "../lib/results";
+import { isFlagged } from "../lib/summary";
 export default function ImageDetailPage() {
   const { jobId, imageId } = useParams();
   if (!jobId || !imageId) return <Navigate to="/" replace />;
@@ -68,7 +69,14 @@ function DetailView({ jobId, imageId }: { jobId: string; imageId: string }) {
                 </p>)}
             </div>
           </div>
-
+          {isFlagged(image) && (
+            <p
+              role="status"
+              className="mt-4 rounded-card border border-status-fail bg-status-fail-bg p-3 text-sm text-status-fail"
+            >
+              Flagged: this image is below the brand standard. Review the criteria below.
+            </p>
+          )}      
           {hasScores(image) && <FeedbackSections key={image.image_id} image={image} />}        </>
       )}
     </main>

@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import type { ImageResult } from "../api";
+import ImageGridControls from "../components/results/ImageGridControls";
 import ImageThumb from "../components/results/ImageThumb";
 import SummaryPanel from "../components/results/SummaryPanel";
 import { Button, Card, StatusBadge } from "../components/ui";
 import { useJobResults } from "../hooks/useJobResults";
+import { filterAndSort, isFlagged, type FlagFilter, type ImageSort } from "../lib/summary";
 import { displayName, formatScore, hasScores, imageStatus, isScored, skippedReason } from "../lib/results";
 
 export default function DashboardPage() {
@@ -14,6 +17,9 @@ export default function DashboardPage() {
 
 function ResultsView({ jobId }: { jobId: string }) {
   const { results, failure, retry } = useJobResults(jobId);
+  const [filter, setFilter] = useState<FlagFilter>("all");
+  const [sort, setSort] = useState<ImageSort>("original");
+  const visible = results ? filterAndSort(results.images, filter, sort) : [];
 
   return (
     <main className="mx-auto max-w-5xl p-6">
@@ -48,14 +54,26 @@ function ResultsView({ jobId }: { jobId: string }) {
             <p className="mt-6 text-sm text-text-muted">No images in this analysis.</p>
           ) : (
             <>
-              <h2 className="mt-8 text-lg font-semibold">Images</h2>
-              <ul className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {results.images.map((image) => (
-                  <li key={image.image_id}>
-                    <ImageCard jobId={jobId} image={image} />
-                  </li>
-                ))}
-              </ul>
+              <ImageGridControls
+                filter={filter}
+                sort={sort}
+                onFilter={setFilter}
+                onSort={setSort}
+                flaggedCount={results.images.filter(isFlagged).length}
+                shown={visible.length}
+                total={results.images.length}
+              />
+              {visible.length === 0 ? (
+                <p className="mt-4 text-sm text-text-muted">No images match this filter.</p>
+              ) : (
+                <ul className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {visible.map((image) => (
+                    <li key={image.image_id}>
+                      <ImageCard jobId={jobId} image={image} />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </>
           )}
         </>
@@ -73,10 +91,16 @@ function ResultsView({ jobId }: { jobId: string }) {
 function ImageCard({ jobId, image }: { jobId: string; image: ImageResult }) {
   const status = imageStatus(image);
   const scored = isScored(image);
+  const flagged = isFlagged(image);
   const body = (
-    <Card className="flex h-full flex-col gap-3 p-0">
+    <Card className={`flex h-full flex-col gap-3 p-0 ${flagged ? "ring-2 ring-status-fail" : ""}`}>
       <ImageThumb image={image} className="h-40 w-full rounded-t-card" />
       <div className="flex flex-col gap-2 p-4 pt-1">
+        {flagged && (
+          <span className="self-start rounded-full bg-status-fail-bg px-2 py-0.5 text-xs font-medium text-status-fail">
+            Flagged: below standard
+          </span>
+        )}
         <p className="truncate font-medium" title={displayName(image.source)}>
           {displayName(image.source)}
         </p>
