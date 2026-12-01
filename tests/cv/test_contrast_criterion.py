@@ -7,7 +7,7 @@ import unittest
 import pytest
 from PIL import Image
 
-from brandlens.cv.contrast_criterion import ContrastCriterion
+from brandlens.cv.criteria.contrast_criterion import ContrastCriterion
 from brandlens.cv.cv_input import CVInput
 
 

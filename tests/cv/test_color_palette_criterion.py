@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from brandlens.cv.color_palette_criterion import ColorPaletteCriterion
+from brandlens.cv.criteria.color_palette_criterion import ColorPaletteCriterion
 from brandlens.cv.cv_input import CVInput
 
 
@@ -190,7 +190,7 @@ class TestColorPaletteCriterion(unittest.TestCase):
         rng = np.random.default_rng(321)
         varied = [tuple(p) for p in rng.integers(0, 256, (10003, 3)).tolist()]
         with patch(
-            "brandlens.cv.color_palette_criterion.cdist",
+            "brandlens.cv.criteria.color_palette_criterion.cdist",
             side_effect=checked_distances,
         ) as distance:
             for pixels in (varied, [(0, 0, 0), (255, 255, 255)] * 5002):

@@ -231,8 +231,6 @@ def _score_vlm(spec: _Spec, raw: Any) -> RuleOutcome:
 
 
 def _rule_name(spec: _Spec) -> str:
-    if spec.criterion_id == "color_palette_fit":
-        return "linear_distance_to_0_100"
     if spec.method == "vlm":
         mapping = spec.params.get("score_mapping")
         return mapping if isinstance(mapping, str) else "linear_1_5_to_0_100"

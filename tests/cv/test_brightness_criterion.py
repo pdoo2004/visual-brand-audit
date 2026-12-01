@@ -7,7 +7,7 @@ import unittest
 import pytest
 from PIL import Image
 
-from brandlens.cv.brightness_criterion import BrightnessCriterion
+from brandlens.cv.criteria.brightness_criterion import BrightnessCriterion
 from brandlens.cv.cv_input import CVInput
 
 

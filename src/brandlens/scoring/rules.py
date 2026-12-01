@@ -2,12 +2,10 @@
 
 Rule ids are stored on each result so a score can be traced to the configuration:
 
-* ``pass_fail_thresholds`` — exposure, contrast, framing, and sharpness.
+* ``pass_fail_thresholds`` — exposure, contrast, color palette fit, framing, and sharpness.
   Score 100 when every active bound holds, otherwise 0. A null bound the
   rule still needs, or a missing measurement, is ``unavailable_needs_review``
   rather than a failing score.
-* ``linear_distance_to_0_100`` — color palette fit.
-  ``clip(100 * (1 - palette_distance / palette_distance_max), 0, 100)``.
 * ``linear_1_5_to_0_100`` — tone, from ``params.score_mapping``.
   ``(fit_score - fit_score_min) / (fit_score_max - fit_score_min) * 100``.
 """
@@ -21,7 +19,7 @@ from typing import Any
 _OK = "ok"
 _REVIEW = "unavailable_needs_review"
 _PASS_FAIL = "pass_fail_thresholds"
-_DISTANCE = "linear_distance_to_0_100"
+_LEGACY_PALETTE_MAPPING = "linear_distance_to_0_100"
 _TONE_MAP = "linear_1_5_to_0_100"
 
 
@@ -74,26 +72,28 @@ def score_contrast(measurements: dict[str, Any], params: dict[str, Any]) -> Rule
 
 
 def score_palette(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome:
-    """Map palette distance through the configured maximum. Lower is better."""
+    """Pass when palette distance is at or below the configured maximum."""
     named = params.get("score_mapping")
-    if named not in (None, _DISTANCE):
+    # Accept rubrics saved with the previous mapping name.
+    if named not in (None, _PASS_FAIL, _LEGACY_PALETTE_MAPPING):
         return unavailable(str(named), f"Unsupported score_mapping: {named}")
     maximum = _optional_bound(params, "palette_distance_max")
     if maximum is None:
-        return unavailable(_DISTANCE, "Rubric threshold unset: palette_distance_max")
+        return unavailable(_PASS_FAIL, "Rubric threshold unset: palette_distance_max")
     if maximum <= 0:
         raise ValueError("palette_distance_max must be positive.")
     distance = _as_float(measurements.get("palette_distance"))
     if distance is None:
-        return unavailable(_DISTANCE, "Missing measurement palette_distance.")
+        return unavailable(_PASS_FAIL, "Missing measurement palette_distance.")
     if distance < 0:
-        return unavailable(_DISTANCE, "palette_distance must be nonnegative.")
-    score = min(100.0, max(0.0, 100.0 * (1.0 - distance / maximum)))
+        return unavailable(_PASS_FAIL, "palette_distance must be nonnegative.")
+    if distance <= maximum:
+        detail = f"palette_distance {_num(distance)} <= palette_distance_max {_num(maximum)}"
+        return RuleOutcome(100.0, _OK, _PASS_FAIL, (), (detail,))
     detail = (
-        f"palette_distance {_num(distance)} mapped by {_DISTANCE} "
-        f"with palette_distance_max {_num(maximum)} -> {_num(score)}"
+        f"palette_distance {_num(distance)} exceeds palette_distance_max {_num(maximum)}"
     )
-    return RuleOutcome(score, _OK, _DISTANCE, (), (detail,))
+    return RuleOutcome(0.0, _OK, _PASS_FAIL, (detail,), (detail,))
 
 
 def score_framing(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome:
@@ -322,9 +322,14 @@ def _pass_fail(
             return unavailable(_PASS_FAIL, f"Missing measurement {measurement}.")
         bound = _as_bound(params[param], param)
         symbol = ">=" if op == "gte" else "<="
-        detail = f"{measurement} {_num(actual)} {symbol} {param} {_num(bound)}"
-        evidence.append(detail)
         passed = actual >= bound if op == "gte" else actual <= bound
+        actual_text, bound_text = _num(actual), _num(bound)
+        shown_actual, shown_bound = float(actual_text), float(bound_text)
+        shown_passed = shown_actual >= shown_bound if op == "gte" else shown_actual <= shown_bound
+        if shown_passed != passed:
+            actual_text, bound_text = repr(actual), repr(bound)
+        detail = f"{measurement} {actual_text} {symbol} {param} {bound_text}"
+        evidence.append(detail)
         if not passed:
             failures.append(detail)
     if failures:
