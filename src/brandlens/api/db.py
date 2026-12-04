@@ -226,6 +226,38 @@ def set_job_status(
     )
 
 
+_NON_TERMINAL_JOB_STATES = ("queued", "crawling", "preprocessing", "analyzing", "scoring")
+INTERRUPTED_MESSAGE = "The server restarted while this job was running. Please submit it again."
+
+
+def fail_interrupted_jobs(conn: sqlite3.Connection) -> list[str]:
+    """Mark jobs left mid-run by a server restart as failed; return their ids.
+
+    Jobs run in background threads of this process, so any job still queued, crawling,
+    preprocessing, analyzing or scoring when the API starts can never finish. Its
+    unfinished images are failed too, so results are never left with a blank status.
+    Images that already have a final result are kept. Assumes one API process.
+    """
+    marks = ", ".join("?" for _ in _NON_TERMINAL_JOB_STATES)
+    rows = conn.execute(
+        f"SELECT job_id FROM jobs WHERE status IN ({marks})", _NON_TERMINAL_JOB_STATES
+    ).fetchall()
+    job_ids = [r["job_id"] for r in rows]
+    ts = _now()
+    for job_id in job_ids:
+        conn.execute(
+            "UPDATE images SET status = 'failed', error_code = 'INTERNAL_ERROR',"
+            " error_message = ?, updated_at = ? WHERE job_id = ? AND status IS NULL",
+            (INTERRUPTED_MESSAGE, ts, job_id),
+        )
+        conn.execute(
+            "UPDATE jobs SET status = 'failed', error_code = 'INTERNAL_ERROR',"
+            " error_message = ?, updated_at = ? WHERE job_id = ?",
+            (INTERRUPTED_MESSAGE, ts, job_id),
+        )
+    return job_ids
+
+
 def set_image_done(
     conn: sqlite3.Connection,
     image_id: str,
