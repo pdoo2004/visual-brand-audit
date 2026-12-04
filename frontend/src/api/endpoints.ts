@@ -94,3 +94,12 @@ export function submitFeedback(
 export function getImageFeedback(imageId: string, options: CallOptions = {}): Promise<FeedbackRecord[]> {
     return request(`/images/${encodeURIComponent(imageId)}/feedback`, feedbackListSchema, options);
 }
+
+/**
+ * URL of the CSV export for a finished job (GET /jobs/{id}/export). It is a plain link, not
+ * a `request()` call: the browser downloads the file itself, and the same relative path works
+ * through the Vite proxy in development and through nginx in Docker.
+ */
+export function jobExportUrl(jobId: string): string {
+    return `/api/v1/jobs/${encodeURIComponent(jobId)}/export?format=csv`;
+}
