@@ -3,6 +3,7 @@
 POST /api/v1/analyses/uploads      →  202 JobAccepted
 GET  /api/v1/jobs/{job_id}         →  200 JobStatus
 GET  /api/v1/jobs/{job_id}/results →  200 JobResults (409 while the job is still running)
+GET  /api/v1/jobs/{job_id}/export?format=csv →  200 CSV download (same 404/409 rules)
 """
 
 from __future__ import annotations
@@ -26,10 +27,12 @@ from fastapi import (
     Request,
     UploadFile,
 )
+from fastapi.responses import Response
 from PIL import Image
 from pydantic import ValidationError
 
 from brandlens.api import db as database
+from brandlens.api.export import results_to_csv
 from brandlens.api.results import build_job_results
 from brandlens.api.schemas import (
     ErrorBody,
@@ -377,3 +380,36 @@ def get_job_results(job_id: str, request: Request) -> JobResults:
 
     assert results is not None  # the job row was just read in the same transaction
     return results
+
+
+@router.get(
+    "/jobs/{job_id}/export",
+    summary="Download a finished job's results as a file",
+    response_class=Response,
+    responses={
+        200: {"content": {"text/csv": {}}, "description": "CSV file, one row per image and criterion"},
+        404: {"description": "Unknown job_id"},
+        409: {"description": "Job has not finished yet (JOB_NOT_FINISHED)"},
+        422: {"description": "Unsupported export format"},
+    },
+)
+def export_job_results(job_id: str, request: Request, format: str = "csv") -> Response:
+    """Same data as ``/results``: image ids, criterion scores and explanations, feedback."""
+    if format != "csv":
+        raise HTTPException(
+            status_code=422,
+            detail=_error(ErrorCode.VALIDATION_ERROR, "Unsupported export format. Use format=csv."),
+        )
+    # Reuse the results endpoint so the export can never disagree with the dashboard
+    # (and gets the same 404 for a bad id and 409 while the job is still running).
+    results = get_job_results(job_id, request)
+    filename = f"brandlens-results-{job_id[:8]}.csv"
+    return Response(
+        content=results_to_csv(results),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

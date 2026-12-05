@@ -4,6 +4,7 @@ export {
   getJobResults,
   getJobStatus,
   getRubrics,
+  jobExportUrl,
   submitFeedback,
   submitUpload,
   submitUrl,
