@@ -19,6 +19,8 @@ jobs:
         run: |
           docker run -d --name api \
             -p 8000:8000 \
+            -e BRANDLENS_ANALYZER=pipeline \
+            -e BRANDLENS_SUBJECT_DETECTOR=0 \
             -e BRANDLENS_MODEL_BASE_URL=http://localhost:11434/v1 \
             brandlens-api
 

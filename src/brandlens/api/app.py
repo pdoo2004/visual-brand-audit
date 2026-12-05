@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from brandlens.api import db as database
 from brandlens.api import health
 from brandlens.api.config import Settings
+from brandlens.api.routers import configuration as configuration_router
 from brandlens.api.routers import feedback as feedback_router
 from brandlens.api.routers import images as images_router
 from brandlens.api.routers import jobs as jobs_router
@@ -118,6 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await call_next(request)
 
     app.include_router(health.router)
+    app.include_router(configuration_router.router)
     app.include_router(jobs_router.router)
     app.include_router(feedback_router.router)
     app.include_router(images_router.router)
