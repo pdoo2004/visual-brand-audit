@@ -147,12 +147,17 @@ export function redistributeCriterionWeights(
   };
 }
 
-/** The backend determines the actual saved filename; browser downloads get a UUID suffix. */
-export function configurationFilename(name: string): string {
-  const slug = name.toLowerCase().normalize("NFKD")
+function configurationSlug(name: string): string {
+  return name.toLowerCase().normalize("NFKD")
     .replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "")
     .slice(0, 48) || "custom";
-  return `brand_standards_${slug}_${crypto.randomUUID().slice(0, 12)}.json`;
+}
+
+/** The backend determines the actual saved filename; browser downloads get a random suffix. */
+export function configurationFilename(name: string): string {
+  const suffix = Array.from(crypto.getRandomValues(new Uint8Array(6)),
+    (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `brand_standards_${configurationSlug(name)}_${suffix}.json`;
 }
 
 export async function saveConfiguration(
@@ -164,7 +169,7 @@ export async function saveConfiguration(
   const response = await fetch("/api/v1/configuration/saved", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ filename, configuration: config }),
+    body: JSON.stringify({ filename: configurationSlug(filename), configuration: config }),
   });
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => null);
