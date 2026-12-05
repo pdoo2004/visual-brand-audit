@@ -34,11 +34,18 @@ function JobProgressView({ jobId }: { jobId: string }) {
 
   return (
     <main className="mx-auto max-w-3xl p-6">
-      <h1 className="text-2xl font-semibold">Analyzing photographs</h1>
-      <p className="mt-1 text-sm text-text-muted">
-        Job {jobId.slice(0, 8)}
-        {status && status.progress.images_total > 0 && ` · ${status.progress.images_total} images queued`}
-      </p>
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Analyzing photographs</h1>
+          <p className="mt-1 text-sm text-text-muted">
+            Job {jobId.slice(0, 8)}
+            {status && status.progress.images_total > 0 && ` · ${status.progress.images_total} images queued`}
+          </p>
+        </div>
+        <Link to="/" className="shrink-0 whitespace-nowrap rounded-control bg-ink px-4 py-2 text-sm font-medium text-surface hover:bg-ink/90">
+          New analysis
+        </Link>
+      </header>
 
       {rejected.length > 0 && (
         <div role="status" className="mt-6 rounded-card border border-line bg-status-review-bg p-4 text-sm text-status-review">
@@ -131,9 +138,6 @@ function JobProgressView({ jobId }: { jobId: string }) {
             : "You can leave this page open. The job keeps running in the background."}
         </span>
         <span className="flex items-center gap-4">
-          <Link to="/" className="underline">
-            New analysis
-          </Link>
           {(finished || jobFailed) && (
             <Link
               to={`/jobs/${jobId}/results`}

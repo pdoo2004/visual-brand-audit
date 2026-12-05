@@ -30,7 +30,9 @@ from PIL import Image
 from pydantic import ValidationError
 
 from brandlens.api import db as database
+from brandlens.api.analysis import PipelineAnalyzer
 from brandlens.api.results import build_job_results
+from brandlens.api.routers.configuration import read_catalog_configuration
 from brandlens.api.schemas import (
     ErrorBody,
     ErrorCode,
@@ -43,7 +45,9 @@ from brandlens.api.schemas import (
     RejectedUpload,
     UploadRequest,
 )
+from brandlens.api.schemas.requests import AnalysisOptions
 from brandlens.api.worker import run_job
+from brandlens.config import ConfigurationError, load_cv_config
 
 log = logging.getLogger(__name__)
 
@@ -87,10 +91,9 @@ _REJECT_STATUS = {
 }
 
 
-def _load_rubric_criteria(rubric_path: Path, rubric_id: str) -> list[str]:
-    """Return criterion_ids from the rubric JSON, or raise 422 if rubric not found."""
+def _read_rubric(rubric_path: Path) -> dict:
     try:
-        rubric = json.loads(rubric_path.read_text())
+        return json.loads(rubric_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         # The reason can contain server file paths: log it, don't send it to the client.
         log.error("could not read rubric file %s: %s", rubric_path, exc)
@@ -98,15 +101,6 @@ def _load_rubric_criteria(rubric_path: Path, rubric_id: str) -> list[str]:
             status_code=500,
             detail=_error(ErrorCode.INTERNAL_ERROR, "The rubric could not be loaded."),
         ) from exc
-    if rubric.get("rubric_id") != rubric_id:
-        raise HTTPException(
-            status_code=422,
-            detail=_error(
-                ErrorCode.VALIDATION_ERROR,
-                f"rubric_id {rubric_id!r} not found. Available: {rubric['rubric_id']!r}",
-            ),
-        )
-    return [c["criterion_id"] for c in rubric.get("criteria", [])]
 
 
 def _error(code: ErrorCode, message: str) -> dict:
@@ -114,14 +108,24 @@ def _error(code: ErrorCode, message: str) -> dict:
 
 
 def resolve_criteria(
-    rubric_path: Path, rubric_id: str, criterion_ids: list[str] | None
+    rubric_path: Path, rubric_id: str, criterion_ids: list[str] | None, *, rubric: dict | None = None
 ) -> list[str]:
     """Criteria to evaluate: the caller's subset, or every rubric criterion if none given.
 
     Always checks the rubric id, and rejects any criterion the rubric does not define,
     so an invalid request is refused before a job is created. Used by both endpoints.
     """
-    valid = _load_rubric_criteria(rubric_path, rubric_id)
+    if rubric is None:
+        rubric = _read_rubric(rubric_path)
+    if rubric.get("rubric_id") != rubric_id:
+        raise HTTPException(
+            status_code=422,
+            detail=_error(
+                ErrorCode.VALIDATION_ERROR,
+                f"rubric_id {rubric_id!r} not found. Available: {rubric.get('rubric_id')!r}",
+            ),
+        )
+    valid = [c["criterion_id"] for c in rubric.get("criteria", [])]
     if criterion_ids is None:
         return valid
     unknown = sorted(set(criterion_ids) - set(valid))
@@ -133,6 +137,27 @@ def resolve_criteria(
             ),
         )
     return criterion_ids
+
+
+def resolve_job_analysis(request: Request, options: AnalysisOptions):
+    rubric_path: Path = request.app.state.rubric_path
+    analyzer = getattr(request.app.state, "analyzer", None)
+    if options.rubric_filename is None:
+        return resolve_criteria(rubric_path, options.rubric_id, options.criterion_ids), analyzer
+
+    document = read_catalog_configuration(rubric_path, options.rubric_filename)
+    try:
+        configuration = load_cv_config(document)
+    except ConfigurationError as exc:
+        raise HTTPException(
+            status_code=422, detail=_error(ErrorCode.VALIDATION_ERROR, str(exc))
+        ) from exc
+    criteria = resolve_criteria(
+        rubric_path, options.rubric_id, options.criterion_ids, rubric=configuration[0]
+    )
+    if isinstance(analyzer, PipelineAnalyzer):
+        analyzer = analyzer.with_configuration(configuration, request.app.state.settings)
+    return criteria, analyzer
 
 
 @router.post(
@@ -151,17 +176,18 @@ async def submit_upload(
         default=None,
         description="Criterion subset to evaluate (omit to use all rubric criteria)",
     ),
+    rubric_filename: str | None = Form(default=None),
 ) -> JobAccepted:
     db_path: Path = request.app.state.db_path
     upload_dir: Path = request.app.state.upload_dir
     processed_dir: Path = request.app.state.processed_dir
-    rubric_path: Path = request.app.state.rubric_path
     limits = request.app.state.settings
 
     # Validate non-file form fields with the existing Pydantic schema.
     try:
         opts = UploadRequest(
             rubric_id=rubric_id,
+            rubric_filename=rubric_filename,
             criterion_ids=criterion_ids or None,
         )
     except ValidationError as exc:
@@ -187,7 +213,7 @@ async def submit_upload(
         )
 
     # Check the rubric and criteria now, before any file is read or stored.
-    criteria = resolve_criteria(rubric_path, opts.rubric_id, opts.criterion_ids)
+    criteria, analyzer = resolve_job_analysis(request, opts)
 
     max_file_mb = limits.max_file_bytes // (1024 * 1024)
     max_pixels_mp = limits.max_image_pixels // 1_000_000
@@ -277,7 +303,7 @@ async def submit_upload(
         image_records=image_records,
         db_path=db_path,
         processed_dir=processed_dir / job_id,
-        analyze=getattr(request.app.state, "analyzer", None),
+        analyze=analyzer,
     )
 
     log.info(
