@@ -53,6 +53,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def _lifespan(app: FastAPI):
         database.init_db(settings.db_path)
+        # A restart kills background jobs mid-run. Close them out so the UI stops polling.
+        with database.get_conn(settings.db_path) as conn:
+            interrupted = database.fail_interrupted_jobs(conn)
+        if interrupted:
+            log.warning("marked %d interrupted job(s) as failed after restart", len(interrupted))
         app.state.db_path = settings.db_path
         app.state.upload_dir = settings.upload_dir
         app.state.processed_dir = settings.processed_dir
@@ -117,5 +122,4 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(feedback_router.router)
     app.include_router(images_router.router)
     app.include_router(urls_router.router)
-    app.include_router(images_router.router)
     return app
