@@ -1,0 +1,151 @@
+image_id,criterion,initial_label,confidence,reason
+P01,brightness,pass,high,"The cup, milk and hand are readable; bright ceramic and dark clothing retain useful detail."
+P01,contrast,pass,high,"The white cup and coffee separate clearly from the dark, softly rendered background."
+P01,palette,review,medium,"White ceramic fits the example palette, but warm coffee, skin and dark clothing dominate much of the image."
+P01,framing,pass,high,The cup is a clear focal point with space around its rim; the pouring stream leads into it.
+P01,sharpness,pass,high,Latte art and the cup rim are crisp while the surrounding person and room are softly blurred.
+P02,brightness,pass,medium,The desks and rear person remain readable despite bright windows and a dark foreground.
+P02,contrast,pass,high,"Window highlights, dark chairs and wooden desks provide clear tonal separation."
+P02,palette,review,medium,White walls and near-black equipment coexist with large brown wood and green plant regions.
+P02,framing,review,high,"Foreground monitors, desks and the background person compete; the intended primary subject is ambiguous."
+P02,sharpness,review,high,The foreground has detail but the rear person is softer; sharpness depends on which content is the subject.
+P03,brightness,review,medium,"Luminous lines are visible against dark space; their brightness is intentional, so low global exposure alone is inconclusive."
+P03,contrast,fail,medium,"Many very bright streaks against deep shadows create harsh, visually crowded separation."
+P03,palette,pass,medium,"Large dark-blue, cyan-blue and white light regions are visually closer to the configured blue/white palette than most warm scenes."
+P03,framing,review,high,The distributed light pattern has no unambiguous main object or stable subject box.
+P03,sharpness,review,high,Some streaks are crisp and others smear; there is no single regional focus target for a subject/background decision.
+P04,brightness,review,medium,The face and shirt are readable but hair and the shadowed side merge into a dark surround; low-key intent makes this borderline.
+P04,contrast,pass,high,The lit face and white sleeve separate well from the dark wall without losing the central facial features.
+P04,palette,review,medium,"A large white shirt is compatible, but the brown wall, skin and green leaves are outside the literal example colors."
+P04,framing,pass,high,"The portrait has deliberate space in the direction of the gaze and a complete, readable head."
+P04,sharpness,pass,high,"The eye, lips and shirt folds retain detail; the wall and plant are less visually dominant."
+P05,brightness,fail,high,A large bright veil and flare wash over the face; the person has weak readable facial detail.
+P05,contrast,fail,high,"The veil compresses local differences across the face and clothing, making the subject poorly separated."
+P05,palette,review,medium,"Pale whites and cool blue-gray are partly compatible, but the washed-out rendering does not establish a close palette match."
+P05,framing,pass,high,The person sits to the right with open space to the left; the head and upper body form a coherent portrait.
+P05,sharpness,fail,medium,"Fine facial and hair detail is suppressed by the strong veil; this is a detail-clarity problem, not proof of optical defocus."
+P06,brightness,pass,medium,The fog remains light and the land is visible; the exposure is consistent with an atmospheric landscape.
+P06,contrast,fail,high,"Most of the sky and distant terrain share similar gray tones, with very little local separation."
+P06,palette,review,medium,Muted blue-gray and dark greens are neutral-looking but are not an obvious match to the literal red/blue/white palette.
+P06,framing,pass,high,The low horizon and offset trees create intentional negative space and balance rather than an accidental empty scene.
+P06,sharpness,review,high,"Fog hides distant detail intentionally, so this photo cannot establish a clear focus failure from appearance alone."
+P07,brightness,pass,high,"The room, furniture and wall are well lit; the brightest areas are primarily windows."
+P07,contrast,pass,high,"Dark furniture, the blue wall and white window frames are clearly differentiated."
+P07,palette,pass,medium,Large blue and white architectural regions relate to the configured palette despite the brown chair and beige floor.
+P07,framing,review,medium,The chair is prominent but cut by the bottom and right frame; it is unclear whether the chair or whole room is the subject.
+P07,sharpness,pass,high,Furniture edges and window details are crisp across the scene; a sharp background is appropriate for an interior photograph.
+P08,brightness,review,medium,"The face is illuminated but a large share of the hair, clothing and background is almost black; low-key intent is plausible."
+P08,contrast,pass,medium,"The lit facial features remain separated from the dark surround, even though the overall tonal design is strong."
+P08,palette,fail,medium,"Orange-brown light and near-black regions dominate rather than the supplied blue, red and white colors."
+P08,framing,pass,high,"The face, hand and gaze form a deliberate portrait with adequate space around the head."
+P08,sharpness,review,high,The eyes retain detail while streaks cross the face and hair; intentional motion needs review rather than an automatic blur failure.
+P09,brightness,review,medium,"The bright wall and shadowed face make subject readability uneven; the monochrome, low-key treatment appears intentional."
+P09,contrast,pass,high,"The face, dark shirt and bright background separate clearly, with visible facial texture."
+P09,palette,review,high,"Black and white provide neutral compatibility, but this contains almost no chromatic blue or red evidence."
+P09,framing,fail,medium,"The right boundary removes a large portion of the head and face, leaving limited usable subject context."
+P09,sharpness,pass,high,"The visible eye, skin and beard retain fine detail against a smooth wall."
+P10,brightness,pass,medium,Warm light illuminates the face while important features remain readable on the shadowed side.
+P10,contrast,pass,high,"The face and hair have clear separation from the darker, blurred setting."
+P10,palette,fail,medium,"Orange skin highlights, brown hair and earth tones dominate the literal color distribution."
+P10,framing,pass,high,The close portrait keeps the facial features intact and uses an unobtrusive background.
+P10,sharpness,pass,high,"Eyes and hair are detailed, while the distant scene is smoothly blurred."
+P11,brightness,pass,high,Facial detail and the sweater are evenly lit with no large distracting clipping region.
+P11,contrast,pass,high,Gentle shadows and the sweater outline separate the person from a restrained background.
+P11,palette,review,medium,"A muted background is compatible with neutral use, but mustard fabric and skin are not close literal brand colors."
+P11,framing,pass,high,"The person is deliberately offset to the right, leaving clear negative space on the left."
+P11,sharpness,pass,high,"Hair, facial contours and knitted fabric are clear against a smooth, low-detail background."
+P12,brightness,pass,medium,"The face and smile remain readable, despite the dark background and strong color cast."
+P12,contrast,pass,high,The two lighting colors define the face and separate the person from the backdrop.
+P12,palette,review,medium,"The deep blue background is compatible, but teal skin lighting and orange highlights complicate literal palette fit."
+P12,framing,pass,high,The head and shoulders are placed clearly with ample space around the upper face.
+P12,sharpness,pass,high,"Eyes, hair and visible facial details are well defined; the background remains smooth."
+P13,brightness,pass,medium,"Faces, clothing and table contents remain readable in a warm, unevenly lit setting."
+P13,contrast,pass,medium,People and table objects have substantial tonal separation without the primary scene becoming flat.
+P13,palette,review,medium,"Blue clothing and red accents are present, but brown wood, skin and assorted colors make the overall fit mixed."
+P13,framing,fail,high,"Edge-cut faces, a foreground head and a crowded table compete with the social interaction."
+P13,sharpness,review,high,Different people occupy different focus planes and there is no single accepted primary subject box.
+P14,brightness,pass,high,"The face and blue clothing are well lit, with readable detail beneath the hat."
+P14,contrast,pass,high,"The person stands out from the darker, defocused building and car."
+P14,palette,pass,medium,"The blue shirt and dark accessories contribute substantial blue/neutral areas, although the background adds warm gray-brown."
+P14,framing,pass,high,The person occupies a clear left/central focal position with useful space to the right; the close crop is coherent.
+P14,sharpness,pass,high,"Facial details, glasses and denim texture are crisp compared with the blurred setting."
+P15,brightness,pass,high,"The desks, partitions and ceiling are evenly readable; white areas retain visible structural detail."
+P15,contrast,pass,high,Dark equipment contrasts with pale walls and partitions sufficiently to show the space clearly.
+P15,palette,pass,medium,"Large white, gray and blue-gray surfaces are relatively compatible with the example blue/white palette."
+P15,framing,review,high,Repeating desks and equipment offer perspective lines but no single obvious subject or focal anchor.
+P15,sharpness,pass,medium,The architectural and equipment edges are detailed throughout; deep focus is appropriate for this scene.
+P16,brightness,pass,high,"The face and white shirt show useful texture with gentle, readable shadows."
+P16,contrast,pass,high,The darker face and undershirt separate from the pale room and outer shirt without harsh rendering.
+P16,palette,pass,medium,White and pale cool neutrals occupy substantial areas; the green undershirt and skin are secondary deviations.
+P16,framing,pass,high,The facial features are intact and the centered close portrait has unobtrusive surroundings.
+P16,sharpness,pass,high,"Beard, glasses and fabric details are clear while the room and plants are softened."
+P17,brightness,pass,medium,The face and clothing are readable despite a very bright wedge of sky.
+P17,contrast,pass,high,"Dark building lines, white sky and bright clothing create clear separation."
+P17,palette,pass,medium,"The blue blazer, dark blue-gray buildings and white sky are broadly aligned with the configured colors."
+P17,framing,review,medium,The extreme low angle and converging buildings make the pose imposing; whether that framing serves the subject depends on intent.
+P17,sharpness,pass,high,"The face and jacket edges remain identifiable, with a lower-detail building backdrop."
+P18,brightness,pass,medium,Rock surfaces and water remain readable; the bright haze is consistent with the atmospheric scene.
+P18,contrast,pass,medium,The foreground and main formation retain separation from the pale sea and sky despite haze in the distance.
+P18,palette,review,medium,"Pale neutral water and sky are mixed with extensive tan-brown rock, making literal palette similarity uncertain."
+P18,framing,pass,high,"The main formation anchors the composition, with foreground shapes and open sea providing clear depth and space."
+P18,sharpness,pass,high,Foreground rock texture remains visible; softer distant detail is consistent with atmospheric haze.
+P19,brightness,review,medium,"The sun and nearby sky have strong clipping/flare, while the grass and trees remain readable; severity depends on intended use."
+P19,contrast,review,medium,"Dark trees and very bright sky create strong separation, but the hard tonal treatment and flare make the balance borderline."
+P19,palette,fail,medium,Large saturated greens and sky blues are not a close match to the supplied dark-blue/red/white example palette.
+P19,framing,fail,high,The strongly bowed horizon and dominant empty sky distract from the small skyline and park scene.
+P19,sharpness,pass,medium,Trees and terrain retain edge detail; glare is more prominent than a general focus problem.
+P20,brightness,pass,high,"The hat weave, skin and water are readable under strong but coherent sunlight."
+P20,contrast,pass,high,"Hat shadows and reflective water provide clear, purposeful tonal structure."
+P20,palette,fail,medium,"Turquoise water, tan straw and brown stone dominate rather than the literal example palette."
+P20,framing,pass,high,The large hat is an obvious focal shape surrounded by water and pool-edge geometry.
+P20,sharpness,pass,high,The straw weave and water edges are clear; a hidden face is not a focus failure when the hat is the subject.
+P21,brightness,pass,high,"The glass, drink and pouring stream are bright and readable with visible surface detail."
+P21,contrast,pass,high,The glass and fruit remain distinct against a soft pale background and darker pots.
+P21,palette,review,medium,"White/pale backgrounds and red fruit relate to the example palette, but extensive green plants create a mixed fit."
+P21,framing,pass,high,The pouring stream leads to the glass; cropping the stem at the lower boundary is a coherent close-up choice.
+P21,sharpness,pass,medium,"The glass rim, fruit and stream are more detailed than the background, despite limited source-image texture."
+P22,brightness,pass,high,"The fist, glove wrap and skin retain detail while the background has brighter openings."
+P22,contrast,pass,high,"The focused fist separates strongly from the softer, less distinct athlete and gym."
+P22,palette,review,medium,Gray/white wraps and dark neutrals are mixed with skin and green-gray surroundings; literal palette fit is uncertain.
+P22,framing,pass,high,The central foreground fist is a deliberate focal point with strong depth and clear supporting context.
+P22,sharpness,pass,high,The fist and fabric wrap are sharply resolved; the blurred face is expected because it is behind the intended focus target.
+P23,brightness,pass,high,The main interaction and faces are readable even though the windows are very bright.
+P23,contrast,pass,high,"People, clothing and furniture have clear separation across the bright room."
+P23,palette,pass,medium,"Large white/gray areas, blue clothing and red rug accents broadly support the supplied palette, alongside yellow/green elements."
+P23,framing,pass,high,The dancing interaction is a clear focal event with visible bodies and enough room to explain the activity.
+P23,sharpness,pass,medium,The adult and room retain detail; local hair/skirt motion is coherent with the visible dance and is not an automatic failure.
+P24,brightness,pass,medium,"People, porch and landscape are readable, with a much brighter sky beyond them."
+P24,contrast,pass,medium,"The dark doorway frames a brighter porch and landscape, making the shared activity legible."
+P24,palette,review,medium,"Pale clothing and sky coexist with extensive wood, yellow fabric and greens; literal palette fit is mixed."
+P24,framing,pass,high,The doorway and ropes frame the seated pair while the hills supply context and depth.
+P24,sharpness,fail,medium,Visible blockiness and reduced fine texture in the people make the supplied asset weak for crisp subject detail at its displayed size.
+P25,brightness,pass,high,"Face, hands and blouse folds retain detail under soft window light."
+P25,contrast,pass,high,The person separates from the softly rendered window and wall without excessive flattening.
+P25,palette,fail,high,"The prominent chartreuse blouse is far from the literal supplied blue/red/white palette, even though the photograph is appealing."
+P25,framing,pass,high,The person is placed clearly with intact facial features and useful surrounding window context.
+P25,sharpness,pass,high,"Hair, glasses and fabric folds show local detail while distant window views are softer."
+P26,brightness,pass,medium,The face and hands remain readable; very bright cloth alone does not establish whole-image overexposure.
+P26,contrast,pass,medium,"The silhouette and facial features remain distinct, although some blouse detail appears flattened by the strong rendering."
+P26,palette,fail,high,The very large fluorescent yellow-green area has a strong hue mismatch to the configured example palette.
+P26,framing,pass,high,The original portrait placement and useful head/hand context are retained.
+P26,sharpness,pass,medium,"Face, glasses and hair still have clear detail; altered cloth color is not proof of an optical blur failure."
+P27,brightness,pass,high,"Face, hands and clothing are readable while the naturally lit room retains texture."
+P27,contrast,pass,high,"The person is separated from the pale wall, darker plants and mat without losing material detail."
+P27,palette,pass,medium,"A coral-red top, dark blue-gray trousers and a large pale wall give recognizable compatibility, with secondary greens and wood."
+P27,framing,pass,high,The seated body and crossed legs are well explained within the room and mat context.
+P27,sharpness,pass,high,"Hair, skin, fabric folds and nearby objects retain clear texture; the person remains visually prominent."
+P28,brightness,pass,high,"The face, limbs and surrounding room remain well lit and readable."
+P28,contrast,pass,medium,"The silhouette and face still separate, although the top has very little internal tonal variation."
+P28,palette,pass,medium,"The principal coral-red, blue-gray and pale wall hues remain broadly similar to P27; missing fabric texture is a separate issue."
+P28,framing,pass,high,The seated pose and mat remain clearly framed with the same useful scene context.
+P28,sharpness,pass,medium,Hair and facial detail remain clear; the flat-looking garment should not be confused with a whole-subject focus failure.
+P29,brightness,pass,high,"The hands, mug surface and sweater retain detail without obvious distracting clipping."
+P29,contrast,pass,high,"Mug edges, hands and sweater have enough tonal separation for the close-up to remain readable."
+P29,palette,review,medium,"The large red sweater relates to the supplied red, but the green mug and skin occupy much of the remaining frame."
+P29,framing,pass,high,"The mug rim, handle and supporting hands remain understandable within a coherent close-up."
+P29,sharpness,pass,high,"Ceramic surface, fingers and sweater texture are visible; a detailed sweater does not automatically invalidate subject focus."
+P30,brightness,pass,high,The visible mug and fingers remain readable; the crop itself does not make the exposure fail.
+P30,contrast,pass,high,Hands and ceramic edges remain separated from the red sweater.
+P30,palette,review,medium,Red and pale green remain the main colors; tighter cropping does not resolve the mixed literal palette fit.
+P30,framing,fail,high,"The mug opening is lost above the frame and the supporting hand is cut at the side, weakening object context."
+P30,sharpness,pass,high,The remaining ceramic and skin have visible detail; the problem is composition rather than overall blur.
