@@ -132,7 +132,11 @@ function JobProgressView({ jobId }: { jobId: string }) {
             : "You can leave this page open. The job keeps running in the background."}
         </span>
         <span className="flex items-center gap-4">
-          <NewAnalysisLink jobId={jobId} />
+          {state && !finished && !jobFailed ? (
+            <Link to="/" className="underline">New analysis</Link>
+          ) : (
+            <NewAnalysisLink jobId={jobId} />
+          )}
           {(finished || jobFailed) && (
             <Link
               to={`/jobs/${jobId}/results`}

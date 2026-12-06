@@ -160,7 +160,7 @@ The frontend shows the 10 MB, 20-file and 100 MB limits (`frontend/src/lib/valid
 
 ### Job image retention
 
-Set `BRANDLENS_ENABLE_JOB_FILE_CLEANUP=1` in the API process environment to let **New analysis** remove a terminal job's raw and processed files. Keep this opt-in disabled on shared deployments where callers should not be able to discard job files. Scores, explanations, measurements, and feedback remain available after cleanup. Results pages show a placeholder when a preview is gone.
+Manual file deletion is disabled by default. Set `BRANDLENS_ENABLE_JOB_FILE_CLEANUP=1` in a trusted local API environment to let **New analysis** remove a terminal job's raw and processed files. When enabled, any caller with a terminal job ID can delete its files. Keep the flag disabled on public or shared deployments unless access is restricted to callers authorized to delete that job's files. Scores, explanations, measurements, and feedback remain available after cleanup. Results pages show a placeholder when a preview is gone.
 
 The API sweeps terminal jobs older than 24 hours on startup. For a continuously running API, schedule the command below hourly using cron, Windows Task Scheduler, or your deployment scheduler. Give it the same `BRANDLENS_DB_PATH`, `BRANDLENS_UPLOAD_DIR`, and `BRANDLENS_PROCESSED_DIR` as the API. The command works independently of the **New analysis** setting.
 

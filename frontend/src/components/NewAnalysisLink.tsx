@@ -15,12 +15,10 @@ export default function NewAnalysisLink({ jobId }: { jobId: string }) {
       const response = await fetch(`/api/v1/jobs/${encodeURIComponent(jobId)}/files`, {
         method: "DELETE",
       });
-      if (response.ok || response.status === 403) {
+      if (response.ok || response.status === 403 || response.status === 409) {
         navigate("/");
       } else {
-        setError(response.status === 409
-          ? "This job is still running. Its files are unchanged."
-          : "Could not clean up the analysis files.");
+        setError("Could not clean up the analysis files.");
       }
     } catch {
       setError("Could not clean up the analysis files.");
