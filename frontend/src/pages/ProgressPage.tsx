@@ -1,4 +1,5 @@
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import NewAnalysisLink from "../components/NewAnalysisLink";
 import { z } from "zod";
 import { rejectedUploadSchema } from "../api";import { Button, Card, ProgressBar } from "../components/ui";
 import { useJobStatus } from "../hooks/useJobStatus";
@@ -131,9 +132,7 @@ function JobProgressView({ jobId }: { jobId: string }) {
             : "You can leave this page open. The job keeps running in the background."}
         </span>
         <span className="flex items-center gap-4">
-          <Link to="/" className="underline">
-            New analysis
-          </Link>
+          <NewAnalysisLink jobId={jobId} />
           {(finished || jobFailed) && (
             <Link
               to={`/jobs/${jobId}/results`}

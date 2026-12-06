@@ -1,4 +1,5 @@
 import { Link, Navigate, useParams } from "react-router-dom";
+import NewAnalysisLink from "../components/NewAnalysisLink";
 import type { ImageResult } from "../api";
 import CriterionRow from "../components/results/CriterionRow";
 import FeedbackControls from "../components/results/FeedbackControls";
@@ -26,6 +27,7 @@ function DetailView({ jobId, imageId }: { jobId: string; imageId: string }) {
   return (
     <main className="mx-auto max-w-3xl p-6">
       {back}
+      <p className="mt-2 text-sm"><NewAnalysisLink jobId={jobId} /></p>
 
       {!results && !failure && <p className="mt-6 text-sm text-text-muted">Loading…</p>}
 

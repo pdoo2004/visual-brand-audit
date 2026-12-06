@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from brandlens.api import db as database
 from brandlens.api import health
+from brandlens.api.cleanup import clean_expired_jobs
 from brandlens.api.config import Settings
 from brandlens.api.routers import feedback as feedback_router
 from brandlens.api.routers import images as images_router
@@ -63,6 +64,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.processed_dir = settings.processed_dir
         app.state.rubric_path = settings.rubric_path
         app.state.settings = settings
+        # Initial sweep; for continuous expiry schedule `python -m brandlens.api.cleanup`.
+        clean_expired_jobs(
+            db_path=settings.db_path, upload_dir=settings.upload_dir,
+            processed_dir=settings.processed_dir,
+        )
         # None -> the worker's placeholder analysis. "pipeline" builds the real analyzer
         # once (rubric + model client), so a bad configuration fails at startup.
         analyzer = None

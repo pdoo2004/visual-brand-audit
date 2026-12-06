@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 
 from brandlens.api import db as database
 from brandlens.api.routers.jobs import _error
@@ -31,11 +31,11 @@ def _media_type(head: bytes) -> str | None:
 
 @router.get(
     "/images/{image_id}/file",
-    response_class=FileResponse,
+    response_class=Response,
     summary="Get the original uploaded image",
     responses={404: {"description": "Unknown image_id, or the file is no longer on disk"}},
 )
-def get_image_file(image_id: str, request: Request) -> FileResponse:
+def get_image_file(image_id: str, request: Request) -> Response:
     db_path: Path = request.app.state.db_path
     upload_root = Path(request.app.state.upload_dir).resolve()
     not_found = HTTPException(
@@ -57,12 +57,19 @@ def get_image_file(image_id: str, request: Request) -> FileResponse:
     path = Path(raw_path).resolve()
     if not path.is_relative_to(upload_root) or not path.is_file():
         raise not_found
-    with path.open("rb") as handle:
-        media_type = _media_type(handle.read(16))
-    if media_type is None:
-        raise not_found
-    return FileResponse(
-        path,
+    # Read the size-limited image once so cleanup cannot remove it between
+    # checking its type and handing the path to a deferred response.
+    try:
+        with path.open("rb") as handle:
+            head = handle.read(16)
+            media_type = _media_type(head)
+            if media_type is None:
+                raise not_found
+            image = head + handle.read()
+    except FileNotFoundError:
+        raise not_found from None
+    return Response(
+        image,
         media_type=media_type,
-        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
     )

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import NewAnalysisLink from "../components/NewAnalysisLink";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { jobExportUrl, type ImageResult } from "../api";
 import ImageGridControls from "../components/results/ImageGridControls";
@@ -93,9 +94,7 @@ function ResultsView({ jobId }: { jobId: string }) {
       )}
 
       <p className="mt-8 text-sm">
-        <Link to="/" className="underline">
-          New analysis
-        </Link>
+        <NewAnalysisLink jobId={jobId} />
       </p>
     </main>
   );

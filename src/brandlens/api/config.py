@@ -51,6 +51,8 @@ class Settings:
     max_files_per_request: int = 20
     max_total_bytes: int = 100 * 1024 * 1024
     max_image_pixels: int = 25_000_000
+    # Destructive DELETE is opt-in; automatic expiry is separate.
+    enable_job_file_cleanup: bool = False
 
     def __post_init__(self) -> None:
         if self.analyzer not in ("placeholder", "pipeline"):
@@ -119,4 +121,7 @@ class Settings:
             max_image_pixels=int(
                 os.getenv("BRANDLENS_MAX_IMAGE_PIXELS", str(cls.max_image_pixels))
             ),
+            enable_job_file_cleanup=os.getenv(
+                "BRANDLENS_ENABLE_JOB_FILE_CLEANUP", "0"
+            ).lower() in {"1", "true", "yes"},
         )
