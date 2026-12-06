@@ -40,6 +40,7 @@ export function submitUpload(submission: UploadSubmission, options: CallOptions 
 export interface UrlSubmission {
     url: string;
     rubricId: string;
+    rubricFilename?: string;
     criterionIds: string[];
     maxPages: number;
 }
@@ -51,6 +52,7 @@ export function submitUrl(submission: UrlSubmission, options: CallOptions = {}):
         json: {
             url: submission.url,
             rubric_id: submission.rubricId,
+            rubric_filename: submission.rubricFilename,
             criterion_ids: submission.criterionIds,
             max_pages: submission.maxPages,
         },

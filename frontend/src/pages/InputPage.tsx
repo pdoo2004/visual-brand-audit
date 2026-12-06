@@ -1,15 +1,41 @@
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { errorMessage, submitUpload, submitUrl } from "../api";
 import FileDropzone from "../components/FileDropzone";
 import { Button, Card, Checkbox } from "../components/ui";
-import { METHOD_GROUPS, RUBRICS } from "../config/criteria";
+import { METHOD_GROUPS } from "../config/criteria";
+import { configurationOptionLabel, getConfiguration, listConfigurations, type BrandConfiguration, type ConfigurationFiles } from "../lib/configuration";
 import { capFiles, checkFiles, mergeFiles, validateForm, type FileProblem, type FormErrors } from "../lib/validation";
 
 export default function InputPage() {
   const navigate = useNavigate();
-  const [rubricId, setRubricId] = useState(RUBRICS[0].rubricId);
-  const rubric = RUBRICS.find((r) => r.rubricId === rubricId) ?? RUBRICS[0];
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [catalog, setCatalog] = useState<ConfigurationFiles | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const rubricFile = searchParams.get("configuration");
+  const [rubric, setRubric] = useState<BrandConfiguration | null>(null);
+  const [rubricError, setRubricError] = useState<string | null>(null);
+  const selectedFile = rubricFile ?? catalog?.active;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listConfigurations(controller.signal).then((files) => {
+      if (!controller.signal.aborted) setCatalog(files);
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setCatalogError(errorMessage(error));
+    });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getConfiguration(rubricFile, controller.signal).then((configuration) => {
+      if (!controller.signal.aborted) setRubric(configuration);
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setRubricError(errorMessage(error));
+    });
+    return () => controller.abort();
+  }, [rubricFile]);
 
   const [files, setFiles] = useState<File[]>([]);
   const [inputMode, setInputMode] = useState<"upload" | "url">("upload");
@@ -42,9 +68,15 @@ export default function InputPage() {
     setErrors((e) => ({ ...e, criteria: undefined }));
   }
 
-  function changeRubric(id: string) {
-    setRubricId(id);
+  function changeRubric(filename: string) {
+    setRubric(null);
+    setRubricError(null);
+    const next = new URLSearchParams(searchParams);
+    if (filename === catalog?.active) next.delete("configuration");
+    else next.set("configuration", filename);
+    setSearchParams(next, { replace: true });
     setSelected(new Set()); // criteria belong to one rubric
+    setErrors((current) => ({ ...current, criteria: undefined }));
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -53,7 +85,9 @@ export default function InputPage() {
     setUrlError(null);
     setErrors({});
 
-    const criterionIds = rubric.criteria.filter((c) => selected.has(c.criterionId)).map((c) => c.criterionId);
+    if (!rubric) return;
+    const criterionIds = rubric.criteria.filter((c) => selected.has(c.criterion_id)).map((c) => c.criterion_id);
+    const rubricFilename = selectedFile && catalog?.files.includes(selectedFile) ? selectedFile : undefined;
 
     if (criterionIds.length === 0) {
       setErrors({ criteria: "Select at least one criterion." });
@@ -81,11 +115,12 @@ export default function InputPage() {
       const job = inputMode === "url"
         ? await submitUrl({
             url: websiteUrl.trim(),
-            rubricId: rubric.rubricId,
+            rubricId: rubric.rubric_id,
+            rubricFilename,
             criterionIds,
             maxPages,
           })
-        : await submitUpload({ files, rubricId: rubric.rubricId, criterionIds });
+        : await submitUpload({ files, rubricId: rubric.rubric_id, rubricFilename, criterionIds });
             // Files the server refused (wrong type, too large) travel with the navigation so the
       // progress page can tell the user which ones were skipped.
       navigate(`/jobs/${job.job_id}`, { state: job.rejected.length > 0 ? { rejected: job.rejected } : undefined });
@@ -184,20 +219,63 @@ export default function InputPage() {
 
         <Card className="flex flex-col gap-4">
           <h2 className="text-lg font-semibold">2. Select brand standards</h2>
+          <div className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center">
+            <label htmlFor="configuration-file" className="font-medium text-text-muted">Configuration file</label>
+            <div className="flex min-w-0 items-center gap-3">
+              <select
+                id="configuration-file"
+                value={selectedFile ?? ""}
+                disabled={submitting || !catalog}
+                onChange={(event) => changeRubric(event.target.value)}
+                className="min-w-0 max-w-sm flex-1 truncate rounded-control border border-line bg-surface px-3 py-2"
+              >
+                {catalog ? [catalog.active, ...catalog.files.filter((file) => file !== catalog.active)].map((file) => (
+                  <option key={file} value={file}>{configurationOptionLabel(catalog, file)}</option>
+                )) : <option value="">{rubric?.name ?? "Loading configuration files…"}</option>}
+              </select>
+              <Link to={{ pathname: "/configuration", search: searchParams.toString() }}
+                className="shrink-0 text-sm font-medium underline">
+                View / edit configuration
+              </Link>
+            </div>
+          </div>
+          {rubric && (
+            <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+              {rubric.brand_palette.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <dt className="text-text-muted">Brand palette</dt>
+                  <dd className="flex flex-wrap gap-1">
+                    {rubric.brand_palette.map((color, index) => (
+                      <span key={index} role="img" aria-label={color} title={color}
+                        className="h-5 w-5 rounded border border-line" style={{ backgroundColor: color }} />
+                    ))}
+                  </dd>
+                </div>
+              )}
+              <div className="flex gap-2">
+                <dt className="text-text-muted">Flag threshold</dt>
+                <dd>{rubric.flag_threshold === null ? "Off" : `${rubric.flag_threshold} / 100`}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="text-text-muted">Criteria</dt>
+                <dd>{rubric.criteria.length}</dd>
+              </div>
+            </dl>
+          )}
           <div className="grid gap-6 sm:grid-cols-2">
             {METHOD_GROUPS.map(({ method, heading }) => {
-              const group = rubric.criteria.filter((c) => c.method === method);
+              const group = rubric?.criteria.filter((c) => c.method === method) ?? [];
               if (group.length === 0) return null;
               return (
                 <fieldset key={method} className="flex flex-col gap-2">
                   <legend className="mb-1 text-sm font-medium text-text-muted">{heading}</legend>
                   {group.map((c) => (
                     <Checkbox
-                      key={c.criterionId}
+                      key={c.criterion_id}
                       label={c.name}
-                      checked={selected.has(c.criterionId)}
+                      checked={selected.has(c.criterion_id)}
                       disabled={submitting}
-                      onChange={(e) => toggleCriterion(c.criterionId, e.target.checked)}
+                      onChange={(e) => toggleCriterion(c.criterion_id, e.target.checked)}
                     />
                   ))}
                 </fieldset>
@@ -207,25 +285,19 @@ export default function InputPage() {
           {errors.criteria && (
             <p role="alert" className="text-sm text-status-fail">{errors.criteria}</p>
           )}
-          <div className="flex items-center gap-2 text-sm">
-            <label htmlFor="rubric" className="font-medium text-text-muted">Rubric</label>
-            <select
-              id="rubric"
-              value={rubricId}
-              disabled={submitting}
-              onChange={(e) => changeRubric(e.target.value)}
-              className="rounded-control border border-line bg-surface px-3 py-2"
-            >
-              {RUBRICS.map((r) => (
-                <option key={r.rubricId} value={r.rubricId}>{r.name}</option>
-              ))}
-            </select>
-          </div>
+          {(catalogError || rubricError) && <p role="alert" className="text-sm text-status-fail">{rubricError ?? catalogError}</p>}
+          {!rubric && !rubricError && <p role="status" className="text-sm">Loading criteria…</p>}
         </Card>
 
+        {catalog?.analyzer === "placeholder" && (
+          <p role="status" className="rounded-card border border-line bg-status-review-bg p-4 text-sm text-status-review">
+            <strong>Scoring is disabled.</strong> This server is running in placeholder mode.
+            To enable scoring, set <code>BRANDLENS_ANALYZER=pipeline</code> and restart the API.
+          </p>
+        )}
         <div className="flex flex-col items-end gap-2">
           {submitError && <p role="alert" className="text-sm text-status-fail">{submitError}</p>}
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" disabled={submitting || !rubric}>
             {submitting ? "Submitting…" : "Analyze"}
           </Button>
         </div>
