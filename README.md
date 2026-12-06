@@ -23,7 +23,7 @@ A scoring engine combines both layers against a configurable rubric and produces
 | React/TypeScript UI (upload, job polling, results dashboard) | Built |
 | Docker Compose (frontend + API + GPU model service) | Built |
 | Test dataset (12 fixture images, pytest fixtures) | Built |
-| MVP regression suite (54 tests, `pytest -m regression`) | Built |
+| MVP regression suite (46 tests, `pytest -m regression`) | Built |
 | Worker pipeline integration (CV + VLM wired into job worker) | Built |
 | Web crawler (URL submission, downloader, bounded page traversal) | Built |
 | Rubric threshold calibration | In progress |
@@ -42,7 +42,7 @@ Run the full test suite:
 pytest tests/
 ```
 
-Run only the MVP regression suite (54 tests, no external dependencies, ~3 s):
+Run only the MVP regression suite (46 tests, no external dependencies, ~4 s):
 
 ```bash
 pytest -m regression
