@@ -40,6 +40,7 @@ export function submitUpload(submission: UploadSubmission, options: CallOptions 
 export interface UrlSubmission {
     url: string;
     rubricId: string;
+    rubricFilename?: string;
     criterionIds: string[];
     maxPages: number;
 }
@@ -51,6 +52,7 @@ export function submitUrl(submission: UrlSubmission, options: CallOptions = {}):
         json: {
             url: submission.url,
             rubric_id: submission.rubricId,
+            rubric_filename: submission.rubricFilename,
             criterion_ids: submission.criterionIds,
             max_pages: submission.maxPages,
         },
@@ -93,4 +95,13 @@ export function submitFeedback(
 /** GET /images/{id}/feedback: every Agree/Disagree saved for an image, newest first. */
 export function getImageFeedback(imageId: string, options: CallOptions = {}): Promise<FeedbackRecord[]> {
     return request(`/images/${encodeURIComponent(imageId)}/feedback`, feedbackListSchema, options);
+}
+
+/**
+ * URL of the CSV export for a finished job (GET /jobs/{id}/export). It is a plain link, not
+ * a `request()` call: the browser downloads the file itself, and the same relative path works
+ * through the Vite proxy in development and through nginx in Docker.
+ */
+export function jobExportUrl(jobId: string): string {
+    return `/api/v1/jobs/${encodeURIComponent(jobId)}/export?format=csv`;
 }

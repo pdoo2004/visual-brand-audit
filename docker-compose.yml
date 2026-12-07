@@ -29,6 +29,8 @@ services:
       # Ollama on the Docker Desktop host (host.docker.internal resolves there).
       BRANDLENS_MODEL_BASE_URL: "${BRANDLENS_MODEL_BASE_URL:-http://host.docker.internal:11434/v1}"
       BRANDLENS_MODEL_NAME: "${BRANDLENS_MODEL_NAME:-gemma4:e4b}"
+      # The API defaults to a stub analyzer (every score 0). Containers must run the real one.
+      BRANDLENS_ANALYZER: "${BRANDLENS_ANALYZER:-pipeline}"
     volumes:
       # Persist the database and uploads on the host.
       - ./data:/app/data

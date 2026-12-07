@@ -3,7 +3,7 @@ FROM python:3.11-slim
 # Runtime libraries required by opencv-python
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        libglib2.0-0 libsm6 libxext6 libxrender1 libgomp1 \
+        libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -19,6 +19,7 @@ RUN pip install --no-cache-dir \
         scikit-image scikit-learn opencv-python
 
 COPY src/ src/
+COPY config/brand_standards.json config/brand_standards.schema.json config/
 RUN pip install --no-cache-dir --no-deps -e .
 
 # Bind on 0.0.0.0 so the port is reachable from other containers.

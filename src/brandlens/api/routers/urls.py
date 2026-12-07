@@ -12,7 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Request
 from pydantic import ValidationError
 
 from brandlens.api import db as database
-from brandlens.api.routers.jobs import _error, resolve_criteria
+from brandlens.api.routers.jobs import _error, resolve_job_analysis
 from brandlens.api.schemas import ErrorCode, InputType, JobAccepted, UrlSubmission
 from brandlens.api.url_worker import run_url_job
 from brandlens.crawler.public_url import non_public_reason
@@ -37,7 +37,6 @@ async def submit_url(
     payload: Annotated[dict[str, Any], Body(description="UrlSubmission JSON")],
 ) -> JobAccepted:
     db_path: Path = request.app.state.db_path
-    rubric_path: Path = request.app.state.rubric_path
 
     try:
         submission = UrlSubmission.model_validate(payload)
@@ -54,7 +53,7 @@ async def submit_url(
     if reason:
         raise HTTPException(status_code=422, detail=_error(ErrorCode.VALIDATION_ERROR, reason))
 
-    criteria = resolve_criteria(rubric_path, submission.rubric_id, submission.criterion_ids)
+    criteria, analyzer = resolve_job_analysis(request, submission)
 
     job_id = str(uuid.uuid4())
     created_at = datetime.now(UTC)
@@ -77,7 +76,7 @@ async def submit_url(
         db_path=db_path,
         upload_dir=request.app.state.upload_dir,
         processed_dir=request.app.state.processed_dir,
-        analyze=getattr(request.app.state, "analyzer", None),
+        analyze=analyzer,
     )
     log.info("URL job %s accepted: %s (max_pages=%s)", job_id, url, submission.max_pages)
     return JobAccepted.for_job(uuid.UUID(job_id), InputType.URL, created_at)

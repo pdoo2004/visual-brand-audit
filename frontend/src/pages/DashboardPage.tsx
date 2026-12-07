@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import type { ImageResult } from "../api";
+import { jobExportUrl, type ImageResult } from "../api";
 import ImageGridControls from "../components/results/ImageGridControls";
 import ImageThumb from "../components/results/ImageThumb";
 import SummaryPanel from "../components/results/SummaryPanel";
@@ -23,8 +23,26 @@ function ResultsView({ jobId }: { jobId: string }) {
 
   return (
     <main className="mx-auto max-w-5xl p-6">
-      <h1 className="text-2xl font-semibold">Batch results</h1>
-      <p className="mt-1 text-sm text-text-muted">Job {jobId.slice(0, 8)}</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Batch results</h1>
+          <p className="mt-1 text-sm text-text-muted">Job {jobId.slice(0, 8)}</p>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {results && results.images.length > 0 && (
+            <a
+              href={jobExportUrl(jobId)}
+              download
+              className="rounded-control border border-line bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-surface-muted"
+            >
+              Export CSV
+            </a>
+          )}
+          <Link to="/" className="shrink-0 whitespace-nowrap rounded-control bg-ink px-4 py-2 text-sm font-medium text-surface hover:bg-ink/90">
+            New analysis
+          </Link>
+        </div>
+      </header>
 
       {!results && !failure && <p className="mt-6 text-sm text-text-muted">Loading results…</p>}
 
@@ -78,12 +96,6 @@ function ResultsView({ jobId }: { jobId: string }) {
           )}
         </>
       )}
-
-      <p className="mt-8 text-sm">
-        <Link to="/" className="underline">
-          New analysis
-        </Link>
-      </p>
     </main>
   );
 }

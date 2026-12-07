@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from brandlens.api import db as database
 from brandlens.api import health
 from brandlens.api.config import Settings
+from brandlens.api.routers import configuration as configuration_router
 from brandlens.api.routers import feedback as feedback_router
 from brandlens.api.routers import images as images_router
 from brandlens.api.routers import jobs as jobs_router
@@ -53,6 +54,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def _lifespan(app: FastAPI):
         database.init_db(settings.db_path)
+        # A restart kills background jobs mid-run. Close them out so the UI stops polling.
+        with database.get_conn(settings.db_path) as conn:
+            interrupted = database.fail_interrupted_jobs(conn)
+        if interrupted:
+            log.warning("marked %d interrupted job(s) as failed after restart", len(interrupted))
         app.state.db_path = settings.db_path
         app.state.upload_dir = settings.upload_dir
         app.state.processed_dir = settings.processed_dir
@@ -113,9 +119,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await call_next(request)
 
     app.include_router(health.router)
+    app.include_router(configuration_router.router)
     app.include_router(jobs_router.router)
     app.include_router(feedback_router.router)
     app.include_router(images_router.router)
     app.include_router(urls_router.router)
-    app.include_router(images_router.router)
     return app
