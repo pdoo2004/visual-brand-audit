@@ -2,7 +2,10 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 /** Explicit cleanup is best-effort; expiry handles closed tabs and failures. */
-export default function NewAnalysisLink({ jobId }: { jobId: string }) {
+export default function NewAnalysisLink({
+  jobId,
+  className = "underline",
+}: { jobId: string; className?: string }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -29,7 +32,7 @@ export default function NewAnalysisLink({ jobId }: { jobId: string }) {
 
   return (
     <span className="inline-flex flex-col items-start gap-1">
-      <button type="button" className="underline" disabled={busy} onClick={() => void startNewAnalysis()}>
+      <button type="button" className={className} disabled={busy} onClick={() => void startNewAnalysis()}>
         {busy ? "Cleaning up…" : "New analysis"}
       </button>
       {error && (

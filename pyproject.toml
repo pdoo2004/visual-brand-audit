@@ -23,7 +23,6 @@ dependencies = [
     "matplotlib",
     "scipy",
     "pandas",
-    "h5py",
     "Pillow",
     "fastapi>=0.110",
     "pydantic>=2.5",

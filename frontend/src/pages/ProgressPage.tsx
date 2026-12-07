@@ -5,6 +5,8 @@ import { rejectedUploadSchema } from "../api";import { Button, Card, ProgressBar
 import { useJobStatus } from "../hooks/useJobStatus";
 import { headline, progressPercent, stageStatuses, STAGES, stateLabel, type StageStatus } from "../lib/jobStages";
 
+const newAnalysisClass = "shrink-0 whitespace-nowrap rounded-control bg-ink px-4 py-2 text-sm font-medium text-surface hover:bg-ink/90";
+
 const stageStyles: Record<StageStatus, { label: string; classes: string; marker: string }> = {
   done: { label: "Done", classes: "text-status-pass", marker: "✓" },
   active: { label: "In progress", classes: "text-brand-600", marker: "●" },
@@ -35,11 +37,20 @@ function JobProgressView({ jobId }: { jobId: string }) {
 
   return (
     <main className="mx-auto max-w-3xl p-6">
-      <h1 className="text-2xl font-semibold">Analyzing photographs</h1>
-      <p className="mt-1 text-sm text-text-muted">
-        Job {jobId.slice(0, 8)}
-        {status && status.progress.images_total > 0 && ` · ${status.progress.images_total} images queued`}
-      </p>
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Analyzing photographs</h1>
+          <p className="mt-1 text-sm text-text-muted">
+            Job {jobId.slice(0, 8)}
+            {status && status.progress.images_total > 0 && ` · ${status.progress.images_total} images queued`}
+          </p>
+        </div>
+        {state && !finished && !jobFailed ? (
+          <Link to="/" className={newAnalysisClass}>New analysis</Link>
+        ) : (
+          <NewAnalysisLink jobId={jobId} className={newAnalysisClass} />
+        )}
+      </header>
 
       {rejected.length > 0 && (
         <div role="status" className="mt-6 rounded-card border border-line bg-status-review-bg p-4 text-sm text-status-review">
@@ -132,11 +143,6 @@ function JobProgressView({ jobId }: { jobId: string }) {
             : "You can leave this page open. The job keeps running in the background."}
         </span>
         <span className="flex items-center gap-4">
-          {state && !finished && !jobFailed ? (
-            <Link to="/" className="underline">New analysis</Link>
-          ) : (
-            <NewAnalysisLink jobId={jobId} />
-          )}
           {(finished || jobFailed) && (
             <Link
               to={`/jobs/${jobId}/results`}

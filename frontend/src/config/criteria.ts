@@ -28,8 +28,6 @@ export const DEFAULT_RUBRIC: RubricOption = {
   ],
 };
 
-export const RUBRICS: RubricOption[] = [DEFAULT_RUBRIC];
-
 export const METHOD_GROUPS: { method: CriterionMethod; heading: string }[] = [
   { method: "cv", heading: "Measured attributes" },
   { method: "vlm", heading: "Tone and message" },

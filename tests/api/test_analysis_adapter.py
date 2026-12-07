@@ -9,9 +9,10 @@ real pipeline when it is available.
 from __future__ import annotations
 
 import io
+import json
 import math
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -26,6 +27,7 @@ from brandlens.api.app import create_app
 from brandlens.api.config import Settings
 from brandlens.api.results import build_job_results
 from brandlens.api.worker import ImageAnalysis, run_job
+from brandlens.config import load_cv_config
 from brandlens.scoring.engine import CriterionScore, ImageScore
 from brandlens.scoring.explanations import explain_criterion
 
@@ -325,6 +327,7 @@ def test_app_builds_closes_and_uses_the_pipeline_analyzer(tmp_path: Path, monkey
         classmethod(lambda cls, settings, **kw: FakeAnalyzer()),
     )
     with TestClient(create_app(_settings(tmp_path, analyzer="pipeline"))) as client:
+        assert client.get("/api/v1/configuration/files").json()["analyzer"] == "pipeline"
         r = client.post(
             "/api/v1/analyses/uploads", data={"rubric_id": "default-v1-draft"},
             files=[("files", ("a.png", _png(), "image/png"))],
@@ -339,17 +342,67 @@ def test_app_builds_closes_and_uses_the_pipeline_analyzer(tmp_path: Path, monkey
     assert FakeAnalyzer.closed  # closed when the app shut down
 
 
+def test_submissions_run_the_selected_file_with_the_same_rubric_id(tmp_path, monkeypatch):
+    settings = _settings(tmp_path, analyzer="pipeline")
+    active = json.loads(settings.rubric_path.read_text(encoding="utf-8"))
+    base_file = tmp_path / "brand_standards.json"
+    base_file.write_text(json.dumps(active), encoding="utf-8")
+    criterion = {**active["criteria"][0], "weight": 1}
+    selected = {**active, "criteria": [criterion], "flag_threshold": 91}
+    (tmp_path / "alternate.json").write_text(json.dumps(selected), encoding="utf-8")
+    seen = []
+
+    def score(image, configuration, model, *, criterion_ids, **kwargs):
+        seen.append((configuration[0]["flag_threshold"], criterion_ids))
+        return _image_score([_criterion(cid) for cid in criterion_ids]), {}, {}
+
+    monkeypatch.setattr(
+        PipelineAnalyzer, "from_settings",
+        classmethod(lambda cls, settings, **kwargs: cls(load_cv_config(active), score_fn=score)),
+    )
+
+    async def run_url(*, analyze, **kwargs):
+        analyze(Image.new("RGB", (100, 100)), [criterion["criterion_id"]])
+
+    monkeypatch.setattr("brandlens.api.routers.urls.run_url_job", run_url)
+    fields = {"rubric_id": active["rubric_id"], "rubric_filename": "alternate.json"}
+    with TestClient(create_app(replace(settings, rubric_path=base_file))) as client:
+        upload = client.post(
+            "/api/v1/analyses/uploads", data=fields,
+            files=[("files", ("a.png", _png(), "image/png"))],
+        )
+        assert upload.status_code == 202, upload.json()
+        url = client.post("/api/v1/analyses/urls", json={**fields, "url": "https://example.com"})
+        assert url.status_code == 202, url.json()
+        rejected = client.post(
+            "/api/v1/analyses/urls",
+            json={**fields, "url": "https://example.com", "criterion_ids": ["contrast"]},
+        )
+        assert rejected.status_code == 422
+        legacy = client.post(
+            "/api/v1/analyses/uploads", data={"rubric_id": active["rubric_id"]},
+            files=[("files", ("b.png", _png(), "image/png"))],
+        )
+        assert legacy.status_code == 202, legacy.json()
+
+    assert seen == [
+        (91, [criterion["criterion_id"]]),
+        (91, [criterion["criterion_id"]]),
+        (active["flag_threshold"], [item["criterion_id"] for item in active["criteria"]]),
+    ]
+
+
 # --------------------------------------------------------------------------- real pipeline
 
 
 def test_real_pipeline_scores_an_image_through_the_worker(tmp_path: Path):
-    """Runs only where brandlens.pipeline.score_standardized_image and a CV-only rubric exist."""
-    pipeline = pytest.importorskip("brandlens.pipeline")
-    if not hasattr(pipeline, "score_standardized_image"):
-        pytest.skip("pipeline.score_standardized_image is not available on this branch yet")
-    rubric_path = Path("config/brand_standards_brightness_contrast_test.json")
-    if not rubric_path.exists():
-        pytest.skip("brightness/contrast test rubric not present")
+    """Score a real image using the bundled brightness and contrast rubric."""
+    config_dir = Path("config")
+    fixture = config_dir / "test_config" / "brand_standards_brightness_contrast_test.json"
+    rubric_path = tmp_path / fixture.name
+    rubric_path.write_bytes(fixture.read_bytes())
+    schema = config_dir / "brand_standards.schema.json"
+    (tmp_path / schema.name).write_bytes(schema.read_bytes())
 
     settings = Settings(
         db_path=tmp_path / "r.db", upload_dir=tmp_path / "raw",

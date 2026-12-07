@@ -176,6 +176,22 @@ class PipelineAnalyzer:
             subject_selector=subject_selector,
         )
 
+    def with_configuration(self, configuration: Any, settings: Any) -> PipelineAnalyzer:
+        """Bind a job's rubric while sharing the lifespan-managed analysis resources."""
+        if self._vlm_client is None and any(
+            criterion.get("method") == "vlm" for criterion in configuration[0]["criteria"]
+        ):
+            from brandlens.api.model_client import ModelClient
+
+            self._vlm_client = ModelClient.from_settings(settings)
+        return PipelineAnalyzer(
+            configuration,
+            self._vlm_client,
+            subject_detector=self._subject_detector,
+            subject_selector=self._subject_selector,
+            score_fn=self._score_fn,
+        )
+
     def __call__(self, image: Image.Image, criterion_ids: Sequence[str]) -> ImageAnalysis:
         scored, cv_results, vlm_results = self._score_fn(
             image,
