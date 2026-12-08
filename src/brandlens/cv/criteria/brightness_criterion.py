@@ -4,6 +4,8 @@ from typing import Any
 
 import numpy as np
 
+from brandlens.scoring_common import _as_float
+
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
 from ._intensity import get_intensity, measure_fractions, validate_cutoffs
@@ -67,3 +69,37 @@ class BrightnessCriterion(CriterionBase):
         return self._make_result(
             measurements,
         )
+
+    @staticmethod
+    def score(measurements: dict[str, Any], params: dict[str, Any]) -> bool | str | tuple[bool, str]:
+        """Check brightness and clipping against the configured limits."""
+        for name in (
+            "mean_luminance_min", "mean_luminance_max",
+            "near_black_fraction_max", "near_white_fraction_max",
+        ):
+            if _as_float(params.get(name)) is None:
+                return f"Missing or invalid threshold {name}."
+        for name in ("mean_luminance", "near_black_fraction", "near_white_fraction"):
+            if _as_float(measurements.get(name)) is None:
+                return f"Missing or invalid measurement {name}."
+
+        mean = measurements["mean_luminance"]
+        low, high = params["mean_luminance_min"], params["mean_luminance_max"]
+        if low > high:
+            return "mean_luminance_min must be less than or equal to mean_luminance_max."
+        if not low <= mean <= high:
+            return False, (
+                f"mean_luminance {mean} outside mean_luminance_min {low} "
+                f"and mean_luminance_max {high}"
+            )
+        if measurements["near_black_fraction"] > params["near_black_fraction_max"]:
+            return False, (
+                f"near_black_fraction {measurements['near_black_fraction']} exceeds "
+                f"near_black_fraction_max {params['near_black_fraction_max']}"
+            )
+        if measurements["near_white_fraction"] > params["near_white_fraction_max"]:
+            return False, (
+                f"near_white_fraction {measurements['near_white_fraction']} exceeds "
+                f"near_white_fraction_max {params['near_white_fraction_max']}"
+            )
+        return True

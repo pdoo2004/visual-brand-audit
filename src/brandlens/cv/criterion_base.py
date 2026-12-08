@@ -1,9 +1,12 @@
-"""Common interface for independent image measurement criteria."""
+"""Common interface for image measurements and their criterion scores."""
 
 from abc import ABC, abstractmethod
 from copy import deepcopy
 from inspect import getdoc
+from types import NotImplementedType
 from typing import Any
+
+from brandlens.scoring_common import ScoreDecision
 
 from .cv_input import CVInput
 
@@ -13,7 +16,8 @@ class CriterionBase(ABC):
 
     Each implementation owns settings_spec(), measurement_specs(), and its
     calculation. Settings defaults and result units are read from those specs.
-    Scoring is separate. Input images are borrowed and must not be modified.
+    Implementations may also score their measurements against rubric parameters.
+    Input images are borrowed and must not be modified.
     """
 
     def __init__(
@@ -99,6 +103,18 @@ class CriterionBase(ABC):
     def analyze(self, data: CVInput) -> dict[str, Any]:
         """Measure standardized input without modifying it or assigning a score."""
         raise NotImplementedError
+
+    @staticmethod
+    def score(
+        measurements: dict[str, Any], params: dict[str, Any]
+    ) -> ScoreDecision | NotImplementedType:
+        """Score measurements using rubric parameters.
+
+        Return a boolean, a 0–100 score, or a review reason (a string or None).
+        A ``(score, explanation)`` tuple adds evidence. The default lets
+        measurement-only classes fall back to a registered scorer.
+        """
+        return NotImplemented
 
     def _make_result(
         self,

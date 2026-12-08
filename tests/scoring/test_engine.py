@@ -74,15 +74,16 @@ class TestScoringEngine(unittest.TestCase):
 
         self.assertEqual(passed.criteria[0].score, 100.0)
         self.assertEqual(passed.criteria[0].rule_id, "pass_fail_thresholds")
-        self.assertIn("mean_luminance_min", passed.criteria[0].evidence[0])
+        self.assertEqual(passed.criteria[0].evidence, ())
         self.assertEqual(passed.status, "scored")
 
         self.assertEqual(failed.criteria[0].score, 0.0)
         self.assertEqual(failed.criteria[0].availability, "ok")
         self.assertTrue(any("mean_luminance_min" in reason for reason in failed.criteria[0].reasons))
-        self.assertTrue(
-            any("near_black_fraction_max" in reason for reason in failed.criteria[0].reasons)
+        black_failed = score_image(
+            rubric, cv_results={"exposure_brightness": _exposure(near_black_fraction=0.9)}
         )
+        self.assertIn("near_black_fraction_max", black_failed.criteria[0].reasons[0])
 
     def test_contrast_fails_when_flat_or_harsh(self):
         params = {
@@ -153,9 +154,11 @@ class TestScoringEngine(unittest.TestCase):
                 self.assertEqual(row.rule_id, "pass_fail_thresholds")
                 self.assertEqual(row.score, expected)
                 self.assertEqual(scored.overall_score, expected)
-                self.assertIn("palette_distance_max", row.evidence[0])
                 if expected == 0.0:
+                    self.assertIn("palette_distance_max", row.evidence[0])
                     self.assertIn("exceeds palette_distance_max", row.reasons[0])
+                else:
+                    self.assertEqual(row.evidence, ())
 
         unset = _rubric(
             _criterion(

@@ -13,6 +13,8 @@ import numpy as np
 from scipy.spatial.distance import cdist
 from sklearn.cluster import KMeans
 
+from brandlens.scoring_common import _PASS_FAIL, _as_float
+
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
 
@@ -244,3 +246,24 @@ class ColorPaletteCriterion(CriterionBase):
             if has_palette
             else ["No brand_palette configured; palette distance is unavailable."],
         )
+
+    @staticmethod
+    def score(measurements: dict[str, Any], params: dict[str, Any]) -> bool | str | tuple[bool, str]:
+        """Check the palette distance against the configured maximum."""
+        mapping = params.get("score_mapping")
+        if mapping not in (None, _PASS_FAIL, "linear_distance_to_0_100"):
+            return f"Unsupported score_mapping: {mapping}"
+
+        maximum = _as_float(params.get("palette_distance_max"))
+        if maximum is None:
+            return "Missing or invalid threshold palette_distance_max."
+        if maximum <= 0:
+            return "palette_distance_max must be positive."
+        distance = _as_float(measurements.get("palette_distance"))
+        if distance is None:
+            return "Missing or invalid measurement palette_distance."
+        if distance < 0:
+            return "palette_distance must be nonnegative."
+        if distance > maximum:
+            return False, f"palette_distance {distance} exceeds palette_distance_max {maximum}"
+        return True

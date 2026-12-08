@@ -17,13 +17,21 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from inspect import getattr_static
 from typing import Any
 
-from brandlens.scoring.rules import CV_RULES, RuleOutcome, score_tone, unavailable
+from brandlens.scoring_common import (
+    _OK,
+    _PASS_FAIL,
+    _REVIEW,
+    RuleOutcome,
+    _direct_score,
+    score_result,
+    unavailable,
+)
+from brandlens.vlm.scoring import _TONE_MAP, score_tone
 
-_OK = "ok"
-_REVIEW = "unavailable_needs_review"
 _VLM_ALIASES = {
     "tone_approachability": ("tone_approachability", "B1"),
 }
@@ -63,6 +71,8 @@ class _Spec:
     weight: float | None
     params: dict[str, Any]
     required_measurements: tuple[str, ...]
+    implementation_id: str | None
+    settings: dict[str, Any] | None
 
 
 def score_image(
@@ -71,6 +81,7 @@ def score_image(
     cv_results: Mapping[str, Any] | None = None,
     vlm_results: Mapping[str, Any] | None = None,
     criterion_ids: Sequence[str] | None = None,
+    cv_criteria: Mapping[str, Any] | None = None,
 ) -> ImageScore:
     """Score one image from analyzer envelopes and model judgments.
 
@@ -79,17 +90,28 @@ def score_image(
     ``vlm_results`` is keyed by criterion id, or by ``B1`` for
     ``tone_approachability``. A value is a mapping or object with
     ``fit_score``, ``label`` or ``tone_label``, and ``evidence``.
+    ``cv_criteria`` optionally maps criterion ids to the configured CV objects.
+    Their ``score`` methods evaluate the corresponding measurements. A method
+    may return a boolean, a 0–100 number, a review message, or None. A
+    ``(result, explanation)`` tuple supplies optional evidence; a detailed
+    ``RuleOutcome`` is still accepted for compatibility.
+    When no object is supplied, the scorer finds the criterion in the existing
+    CV registry; legacy rubrics without implementation ids remain supported
+    when exactly one implementation is registered for the criterion.
 
     Raises:
-        TypeError: ``rubric`` is not a mapping.
+        TypeError: ``rubric`` is not a mapping or a CV scoring method returns
+            an unsupported type.
         ValueError: the rubric or the selection is not usable (unknown ids,
             duplicate ids, mixed null and numeric weights, a non-positive
-            weight total).
+            weight total), or a CV scoring method returns an out-of-range
+            score or inconsistent availability.
     """
     specs = _select(_parse_rubric(rubric), criterion_ids)
     cv = dict(cv_results or {})
     vlm = dict(vlm_results or {})
-    outcomes = [_score_spec(spec, cv, vlm) for spec in specs]
+    criteria_by_id = dict(cv_criteria or {})
+    outcomes = [_score_spec(spec, cv, vlm, criteria_by_id) for spec in specs]
     shares = _configured_shares(specs)
     applied = _applied_weights(specs, outcomes, shares)
 
@@ -146,6 +168,10 @@ def _parse_rubric(rubric: Mapping[str, Any]) -> list[_Spec]:
         required = raw.get("required_measurements") or []
         if not isinstance(required, list) or not all(isinstance(item, str) for item in required):
             raise TypeError(f"{criterion_id} required_measurements must be a list of strings.")
+        implementation_id = raw.get("implementation_id")
+        if not isinstance(implementation_id, str):
+            implementation_id = None
+        settings = raw.get("settings")
         specs.append(
             _Spec(
                 criterion_id=criterion_id,
@@ -153,6 +179,8 @@ def _parse_rubric(rubric: Mapping[str, Any]) -> list[_Spec]:
                 weight=weight,
                 params=dict(params),
                 required_measurements=tuple(required),
+                implementation_id=implementation_id,
+                settings=dict(settings) if isinstance(settings, Mapping) else None,
             )
         )
     return specs
@@ -186,36 +214,110 @@ def _score_spec(
     spec: _Spec,
     cv_results: Mapping[str, Any],
     vlm_results: Mapping[str, Any],
+    cv_criteria: Mapping[str, Any],
 ) -> RuleOutcome:
     if spec.method == "cv":
-        return _score_cv(spec, cv_results.get(spec.criterion_id))
+        return _score_cv(
+            spec, cv_results.get(spec.criterion_id), cv_criteria.get(spec.criterion_id)
+        )
     return _score_vlm(spec, _lookup_vlm(vlm_results, spec.criterion_id))
 
 
-def _score_cv(spec: _Spec, raw: Any) -> RuleOutcome:
-    rule = CV_RULES.get(spec.criterion_id)
-    rule_id = "pass_fail_thresholds" if rule is None else _rule_name(spec)
+def _score_cv(spec: _Spec, raw: Any, criterion: Any = None) -> RuleOutcome:
     if raw is None:
-        return unavailable(rule_id, f"No CV result for {spec.criterion_id}.")
+        return unavailable(_PASS_FAIL, f"No CV result for {spec.criterion_id}.")
     status, measurements, reasons = _parse_cv(raw)
     if status == _REVIEW:
-        return unavailable(rule_id, *(reasons or (f"{spec.criterion_id} measurement is unavailable.",)))
+        return unavailable(
+            _PASS_FAIL, *(reasons or (f"{spec.criterion_id} measurement is unavailable.",))
+        )
     if status != "available":
-        return unavailable(rule_id, f"Unknown measurement status: {status}.")
+        return unavailable(_PASS_FAIL, f"Unknown measurement status: {status}.")
     missing = _missing(measurements, spec.required_measurements)
     if missing:
-        return unavailable(rule_id, "Missing measurements: " + ", ".join(missing) + ".")
-    if rule is None:
-        return unavailable(
-            "unsupported_criterion",
-            f"No scoring rule is registered for {spec.criterion_id}.",
+        return unavailable(_PASS_FAIL, "Missing measurements: " + ", ".join(missing) + ".")
+    if criterion is not None:
+        configured_id = getattr(criterion, "criterion_id", spec.criterion_id)
+        if configured_id != spec.criterion_id:
+            raise ValueError(
+                f"CV criterion {configured_id!r} does not match {spec.criterion_id!r}."
+            )
+        scorer = getattr(criterion, "score", None)
+        if callable(scorer):
+            outcome = scorer(measurements, spec.params)
+            if outcome is not NotImplemented:
+                return _cv_outcome(spec, outcome)
+    scorer = _registered_cv_scorer(spec)
+    if scorer is not None:
+        outcome = scorer(measurements, spec.params)
+        if outcome is not NotImplemented:
+            return _cv_outcome(spec, outcome)
+    return unavailable(
+        "unsupported_criterion",
+        f"No scoring rule is registered for {spec.criterion_id}.",
+    )
+
+
+def _cv_outcome(spec: _Spec, value: Any) -> RuleOutcome:
+    """Convert a CV decision or review message to the shared result format."""
+    if isinstance(value, RuleOutcome):
+        if value.availability == _OK:
+            return replace(value, score=_direct_score(value.score))
+        if value.availability == _REVIEW and value.score is None:
+            return value
+        raise ValueError(
+            f"{spec.criterion_id} score() returned an invalid RuleOutcome. "
+            "An unavailable result must use 'unavailable_needs_review' and a null score."
         )
-    return rule(measurements, spec.params)
+    if value is None or isinstance(value, str):
+        reason = (value or "").strip() or f"{spec.criterion_id} score is unavailable."
+        return unavailable(_PASS_FAIL, reason)
+    evidence = ()
+    if isinstance(value, tuple):
+        if len(value) != 2 or not isinstance(value[1], str) or not value[1].strip():
+            raise TypeError("A score with an explanation must be (score, nonempty string).")
+        value, evidence = value
+    try:
+        return score_result(value, evidence=evidence)
+    except TypeError as exc:
+        raise TypeError(
+            f"{spec.criterion_id} score() must return a bool, a 0–100 number, "
+            "a review string, None, or a (score, explanation) tuple."
+        ) from exc
+
+
+def _registered_cv_scorer(spec: _Spec):
+    """Find an implementation in the existing CV registry, without another map."""
+    # Lazy import prevents the VLM-only path from loading CV image dependencies.
+    from brandlens.cv.criterion_base import CriterionBase
+    from brandlens.cv.registry import CV_REGISTRY
+
+    base_score = getattr_static(CriterionBase, "score")
+    matches = [
+        cls for cls in CV_REGISTRY.values()
+        if cls.criterion_id == spec.criterion_id
+        and getattr_static(cls, "score", None) not in (None, base_score)
+    ]
+    selected = CV_REGISTRY.get(spec.implementation_id) if spec.implementation_id else None
+    if selected not in matches:
+        # Older direct-scoring rubrics omit implementation_id. A single matching
+        # class is unambiguous; never silently choose between alternatives.
+        selected = matches[0] if len(matches) == 1 else None
+    if selected is None:
+        return None
+    descriptor = getattr_static(selected, "score", None)
+    if isinstance(descriptor, (staticmethod, classmethod)):
+        return selected.score
+    if descriptor is None:
+        return None
+    # Instance methods may use measurement settings. The pipeline normally
+    # passes an already-constructed object; this supports direct scorer calls.
+    return getattr(selected(spec.settings or {}), "score", None)
 
 
 def _score_vlm(spec: _Spec, raw: Any) -> RuleOutcome:
     mapping = spec.params.get("score_mapping")
-    named = mapping if isinstance(mapping, str) else "linear_1_5_to_0_100"
+    named = mapping if isinstance(mapping, str) else _TONE_MAP
     if raw is None:
         return unavailable(named, f"No model result for {spec.criterion_id}.")
     if isinstance(raw, Mapping) and raw.get("ok") is False:
@@ -228,13 +330,6 @@ def _score_vlm(spec: _Spec, raw: Any) -> RuleOutcome:
     if missing:
         return unavailable(named, "Missing measurements: " + ", ".join(missing) + ".")
     return score_tone(measurements, spec.params)
-
-
-def _rule_name(spec: _Spec) -> str:
-    if spec.method == "vlm":
-        mapping = spec.params.get("score_mapping")
-        return mapping if isinstance(mapping, str) else "linear_1_5_to_0_100"
-    return "pass_fail_thresholds"
 
 
 def _parse_cv(raw: Any) -> tuple[str, dict[str, Any], tuple[str, ...]]:
@@ -339,7 +434,9 @@ def _overall(criteria: Sequence[CriterionScore]) -> float | None:
     scored = [row for row in criteria if row.availability == _OK and row.score is not None]
     if not scored:
         return None
-    return sum(row.score * row.weight for row in scored if row.score is not None)
+    overall = sum(row.score * row.weight for row in scored if row.score is not None)
+    # Floating-point weight normalization can put a perfect score just above the API limit.
+    return min(overall, 100.0)
 
 
 def _status(criteria: Sequence[CriterionScore]) -> str:

@@ -262,7 +262,9 @@ def run_predictions(
                 cv_results = {
                     cid: criteria[cid].analyze(cv_input) for cid in CRITERIA.values()
                 }
-                scored = asdict(score_image(rubric, cv_results=cv_results))
+                scored = asdict(
+                    score_image(rubric, cv_results=cv_results, cv_criteria=criteria)
+                )
                 values, subject_row = flatten_observation(
                     item.image_id,
                     cv_results,

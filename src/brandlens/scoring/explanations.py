@@ -7,8 +7,7 @@ reasons the engine already produced, without inventing measurements or tones.
 from __future__ import annotations
 
 from brandlens.scoring.engine import CriterionScore, ImageScore
-
-_OK = "ok"
+from brandlens.scoring_common import _OK
 
 
 def explain_criterion(row: CriterionScore) -> str:
@@ -31,10 +30,10 @@ def explain_criterion(row: CriterionScore) -> str:
             f"(label: {label}). Evidence: {evidence}."
         )
 
-    if row.score >= 100:
+    if row.rule_id != "direct_score" and row.score >= 100:
         detail = row.evidence[0] if row.evidence else "all active thresholds held"
         return f"{name}: passed ({detail})."
-    if row.score <= 0:
+    if row.rule_id != "direct_score" and row.score <= 0:
         detail = row.reasons[0] if row.reasons else "a threshold was missed"
         return f"{name}: failed — {detail}."
     detail = row.evidence[0] if row.evidence else (row.reasons[0] if row.reasons else "see measurements")

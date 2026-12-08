@@ -196,7 +196,7 @@ def score_standardized_image(
     vlm_results = _run_vlm(image, selected_vlm, vlm_client)
     scored = score_image(
         rubric, cv_results=cv_results, vlm_results=vlm_results,
-        criterion_ids=selected_ids,
+        criterion_ids=selected_ids, cv_criteria=selected_cv,
     )
     return scored, cv_results, vlm_results
 

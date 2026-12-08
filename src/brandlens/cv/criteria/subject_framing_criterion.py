@@ -1,7 +1,9 @@
-"""Measure primary-subject placement without judging composition quality."""
+"""Measure and evaluate primary-subject placement against configured rules."""
 
 from math import hypot, isfinite
 from typing import Any
+
+from brandlens.scoring_common import _as_float
 
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
@@ -102,3 +104,66 @@ class SubjectFramingCriterion(CriterionBase):
         result = self._make_result(measurements)
         result["subject_region"] = box.to_dict()
         return result
+
+    @staticmethod
+    def score(measurements: dict[str, Any], params: dict[str, Any]) -> bool | str | tuple[bool, str]:
+        """Pass near the center or thirds, and inside any configured margin."""
+        measurements = _framing_measurements(measurements)
+        params = _framing_params(params)
+        center_max = params.get("center_offset_max")
+        thirds_max = params.get("thirds_offset_max")
+        if center_max is None and thirds_max is None:
+            return "Rubric thresholds unset: center_offset_max and thirds_offset_max."
+
+        for name in ("center_offset_max", "thirds_offset_max"):
+            if params.get(name) is not None and _as_float(params[name]) is None:
+                return f"Invalid threshold {name}."
+        for measurement, bound in (("center_offset", center_max), ("thirds_offset", thirds_max)):
+            if bound is not None and _as_float(measurements.get(measurement)) is None:
+                return f"Missing or invalid measurement {measurement}."
+
+        margin_min = params.get("edge_margin_min")
+        if margin_min is not None:
+            if _as_float(margin_min) is None:
+                return "Invalid threshold edge_margin_min."
+            if _as_float(measurements.get("edge_margin_min")) is None:
+                return "Missing or invalid measurement edge_margin_min."
+
+        near_center = center_max is not None and measurements["center_offset"] <= center_max
+        near_thirds = thirds_max is not None and measurements["thirds_offset"] <= thirds_max
+        if not (near_center or near_thirds):
+            return False, "subject is outside every configured center and thirds bound"
+        if margin_min is not None and measurements["edge_margin_min"] < margin_min:
+            return False, (
+                f"edge_margin_min {measurements['edge_margin_min']} is below "
+                f"edge_margin_min {margin_min}"
+            )
+        return True
+
+
+def _framing_params(params: dict[str, Any]) -> dict[str, Any]:
+    """Map native rubric param names onto the legacy framing scorer keys."""
+    out = dict(params)
+    if "center_offset_max" not in out and "center_distance_max" in out:
+        out["center_offset_max"] = out["center_distance_max"]
+    if "thirds_offset_max" not in out and "nearest_thirds_distance_max" in out:
+        out["thirds_offset_max"] = out["nearest_thirds_distance_max"]
+    return out
+
+
+def _framing_measurements(measurements: dict[str, Any]) -> dict[str, Any]:
+    """Map native CV framing measurements onto legacy scorer keys."""
+    out = dict(measurements)
+    if "center_offset" not in out and "center_distance" in out:
+        out["center_offset"] = out["center_distance"]
+    if "thirds_offset" not in out and "nearest_thirds_distance" in out:
+        out["thirds_offset"] = out["nearest_thirds_distance"]
+    if "edge_margin_min" not in out:
+        margins = [
+            _as_float(out.get(name))
+            for name in ("left_margin", "right_margin", "top_margin", "bottom_margin")
+        ]
+        present = [value for value in margins if value is not None]
+        if len(present) == len(margins):
+            out["edge_margin_min"] = min(present)
+    return out
