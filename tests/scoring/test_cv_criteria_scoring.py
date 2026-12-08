@@ -102,6 +102,7 @@ def _rubric(criterion_id="exposure_brightness"):
     [
         (np.float64(39.999999), 40, "mean_luminance 39.999999 >= mean_luminance_min 40"),
         (40, np.float64(40.000001), "mean_luminance 40 >= mean_luminance_min 40.000001"),
+        (np.float32(40), 40.0000001, "mean_luminance 40.0 >= mean_luminance_min 40.0000001"),
     ],
 )
 def test_score_image_formats_numpy_bounds_for_technical_details(actual, minimum, expected):
@@ -115,6 +116,35 @@ def test_score_image_formats_numpy_bounds_for_technical_details(actual, minimum,
     assert result.overall_score == row.score == 0.0
     assert expected in row.evidence
     assert row.reasons == (expected,)
+
+
+@pytest.mark.parametrize(
+    ("actual", "minimum", "expected"),
+    [(np.float32(42.25), np.int64(40), 100.0), (np.int64(39), np.float32(40.5), 0.0)],
+)
+def test_score_image_accepts_numpy_numeric_scalars(actual, minimum, expected):
+    rubric = _rubric()
+    rubric["criteria"][0]["params"] = {**BRIGHTNESS_PARAMS, "mean_luminance_min": minimum}
+    measurements = {**BRIGHTNESS, "mean_luminance": actual}
+
+    result = score_image(rubric, cv_results={"exposure_brightness": measurements})
+
+    assert result.criteria[0].availability == "ok"
+    assert result.overall_score == result.criteria[0].score == expected
+
+
+@pytest.mark.parametrize(
+    "actual", [np.float32("nan"), np.bool_(True), np.array(40), np.timedelta64(40, "ns")]
+)
+def test_score_image_reviews_invalid_numpy_measurements(actual):
+    measurements = {**BRIGHTNESS, "mean_luminance": actual}
+
+    result = score_image(_rubric(), cv_results={"exposure_brightness": measurements})
+
+    row = result.criteria[0]
+    assert row.score is None
+    assert row.availability == "unavailable_needs_review"
+    assert row.reasons == ("Missing or invalid measurement mean_luminance.",)
 
 
 def test_score_image_displays_the_same_reading_for_both_brightness_bounds():
@@ -408,14 +438,19 @@ def test_missing_inputs_take_precedence_over_an_earlier_failed_check():
     assert "near_white_fraction" in outcome
 
 
-def test_reversed_brightness_bounds_need_review():
+@pytest.mark.parametrize(("minimum", "maximum"), [(40, 39), (40.0000001, np.float32(40))])
+def test_reversed_brightness_bounds_need_review(minimum, maximum):
     rubric = _rubric()
-    rubric["criteria"][0]["params"] = {**BRIGHTNESS_PARAMS, "mean_luminance_max": 39}
+    rubric["criteria"][0]["params"] = {
+        **BRIGHTNESS_PARAMS,
+        "mean_luminance_min": minimum,
+        "mean_luminance_max": maximum,
+    }
     result = score_image(rubric, cv_results={"exposure_brightness": BRIGHTNESS})
 
     assert result.criteria[0].availability == "unavailable_needs_review"
     assert result.criteria[0].score is None
-    assert "mean_luminance_max" in result.criteria[0].reasons[0]
+    assert "must be less than or equal to" in result.criteria[0].reasons[0]
 
 
 def test_reversed_contrast_bounds_need_review_even_when_another_check_fails():

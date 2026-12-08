@@ -4,7 +4,7 @@ from typing import Any
 
 import numpy as np
 
-from brandlens.scoring_common import RuleOutcome, _as_float, _score_thresholds
+from brandlens.scoring_common import RuleOutcome, _as_number, _score_thresholds
 
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
@@ -86,15 +86,18 @@ class ContrastCriterion(CriterionBase):
             ("near_black_fraction", "<=", "near_black_fraction_max"),
             ("near_white_fraction", "<=", "near_white_fraction_max"),
         )
+        limits = {}
         for _, _, threshold in bounds:
-            if _as_float(params.get(threshold)) is None:
+            limit = _as_number(params.get(threshold))
+            if limit is None:
                 return f"Missing or invalid threshold {threshold}."
+            limits[threshold] = limit
         for measurement, _, _ in bounds:
-            if _as_float(measurements.get(measurement)) is None:
+            if _as_number(measurements.get(measurement)) is None:
                 return f"Missing or invalid measurement {measurement}."
 
-        if params["luminance_std_min"] > params["luminance_std_max"]:
+        if limits["luminance_std_min"] > limits["luminance_std_max"]:
             return "luminance_std_min must be less than or equal to luminance_std_max."
-        if params["p5_p95_range_min"] > params["p5_p95_range_max"]:
+        if limits["p5_p95_range_min"] > limits["p5_p95_range_max"]:
             return "p5_p95_range_min must be less than or equal to p5_p95_range_max."
-        return _score_thresholds(measurements, params, bounds)
+        return _score_thresholds(measurements, limits, bounds)

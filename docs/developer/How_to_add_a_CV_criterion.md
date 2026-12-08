@@ -54,6 +54,10 @@ class ExampleCriterion(CriterionBase):
         return True
 ```
 
+`_as_float()` converts finite inputs such as `np.float32` and `np.int64` to Python
+floats before comparison. It returns `None` for booleans, arrays, and non-finite
+values so the scorer can request review.
+
 Return `(False, "reason")` to explain a failure, or plain `False` for a general
 explanation. A `(score, explanation)` tuple can also attach evidence to a pass
 or direct score. The built-in methods declare their bounds as triples of

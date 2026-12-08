@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from numbers import Integral, Real
-from operator import ge, le
+from operator import ge, index, le
 from typing import Any, Literal, TypeAlias
 
 _OK = "ok"
@@ -64,11 +64,11 @@ def score_result(
     return RuleOutcome(_direct_score(value), _OK, "direct_score", (), evidence)
 
 
-def _full_precision_text(value: Real) -> str:
-    """Format native and NumPy scalars as plain numbers for the frontend."""
+def _python_number(value: Real) -> int | float:
+    """Convert real scalars before comparing them and preserve integer precision."""
     if isinstance(value, Integral):
-        return str(int(value))
-    return repr(float(value))
+        return index(value)
+    return float(value)
 
 
 def _check_thresholds(
@@ -84,7 +84,7 @@ def _check_thresholds(
     if not bounds:
         raise ValueError("At least one threshold is required.")
 
-    checks: list[tuple[_Threshold, bool]] = []
+    checks: list[tuple[_Threshold, bool, int | float, int | float]] = []
     precise_measurements: set[str] = set()
     for comparison in bounds:
         measurement, relation, threshold = comparison
@@ -94,10 +94,10 @@ def _check_thresholds(
             compare = le
         else:
             raise ValueError(f"Unsupported threshold operator {relation!r}.")
-        value = measurements[measurement]
-        bound = params[threshold]
-        passed = bool(compare(value, bound))
-        checks.append((comparison, passed))
+        value = _python_number(measurements[measurement])
+        bound = _python_number(params[threshold])
+        passed = compare(value, bound)
+        checks.append((comparison, passed, value, bound))
         actual, target = f"{value:.6g}", f"{bound:.6g}"
         # Technical details uses one displayed value for both ends of a range.
         # If rounding hides a failed check, keep precision for all its bounds.
@@ -105,12 +105,9 @@ def _check_thresholds(
             precise_measurements.add(measurement)
 
     details: list[tuple[bool, str]] = []
-    for (measurement, relation, threshold), passed in checks:
-        value = measurements[measurement]
-        bound = params[threshold]
+    for (measurement, relation, threshold), passed, value, bound in checks:
         if measurement in precise_measurements:
-            actual = _full_precision_text(value)
-            target = _full_precision_text(bound)
+            actual, target = repr(value), repr(bound)
         else:
             actual, target = f"{value:.6g}", f"{bound:.6g}"
         detail = f"{measurement} {actual} {relation} {threshold} {target}"
@@ -150,14 +147,18 @@ def unavailable(rule_id: str, *reasons: str) -> RuleOutcome:
     return RuleOutcome(None, _REVIEW, rule_id, text, ())
 
 
-def _as_float(value: Any) -> float | None:
-    """Read a finite measurement or threshold, returning None for invalid input."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+def _as_number(value: Any) -> int | float | None:
+    """Read a finite Python or NumPy real scalar for a measurement or bound."""
+    if isinstance(value, bool) or not isinstance(value, Real):
         return None
     try:
-        number = float(value)
-    except (OverflowError, ValueError):
+        number = _python_number(value)
+        return number if math.isfinite(number) else None
+    except (OverflowError, TypeError, ValueError):
         return None
-    if not math.isfinite(number):
-        return None
-    return number
+
+
+def _as_float(value: Any) -> float | None:
+    """Read a finite real scalar as a Python float."""
+    number = _as_number(value)
+    return float(number) if number is not None else None
