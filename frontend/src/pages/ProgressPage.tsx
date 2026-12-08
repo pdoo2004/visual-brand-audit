@@ -1,8 +1,11 @@
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import NewAnalysisLink from "../components/NewAnalysisLink";
 import { z } from "zod";
 import { rejectedUploadSchema } from "../api";import { Button, Card, ProgressBar } from "../components/ui";
 import { useJobStatus } from "../hooks/useJobStatus";
 import { headline, progressPercent, stageStatuses, STAGES, stateLabel, type StageStatus } from "../lib/jobStages";
+
+const newAnalysisClass = "shrink-0 whitespace-nowrap rounded-control bg-ink px-4 py-2 text-sm font-medium text-surface hover:bg-ink/90";
 
 const stageStyles: Record<StageStatus, { label: string; classes: string; marker: string }> = {
   done: { label: "Done", classes: "text-status-pass", marker: "✓" },
@@ -42,9 +45,11 @@ function JobProgressView({ jobId }: { jobId: string }) {
             {status && status.progress.images_total > 0 && ` · ${status.progress.images_total} images queued`}
           </p>
         </div>
-        <Link to="/" className="shrink-0 whitespace-nowrap rounded-control bg-ink px-4 py-2 text-sm font-medium text-surface hover:bg-ink/90">
-          New analysis
-        </Link>
+        {state && !finished && !jobFailed ? (
+          <Link to="/" className={newAnalysisClass}>New analysis</Link>
+        ) : (
+          <NewAnalysisLink jobId={jobId} className={newAnalysisClass} />
+        )}
       </header>
 
       {rejected.length > 0 && (

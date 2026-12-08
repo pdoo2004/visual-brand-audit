@@ -33,6 +33,12 @@ from pydantic import ValidationError
 
 from brandlens.api import db as database
 from brandlens.api.analysis import PipelineAnalyzer
+from brandlens.api.cleanup import (
+    JobNotFound,
+    JobStillRunning,
+    UnsafeJobStorage,
+    clean_job_files,
+)
 from brandlens.api.export import results_to_csv
 from brandlens.api.results import build_job_results
 from brandlens.api.routers.configuration import read_catalog_configuration
@@ -314,6 +320,31 @@ async def submit_upload(
         job_id, len(image_records), len(rejected), opts.rubric_id,
     )
     return JobAccepted.for_job(UUID(job_id), InputType.UPLOAD, created_at, rejected=rejected)
+
+
+@router.delete("/jobs/{job_id}/files", status_code=204, summary="Discard finished job image files")
+def discard_job_files(job_id: str, request: Request) -> Response:
+    """Discard image files when enabled, retaining results, scores and feedback."""
+    if not request.app.state.settings.enable_job_file_cleanup:
+        raise HTTPException(status_code=403, detail="Job file cleanup is disabled")
+    try:
+        UUID(job_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Unknown job") from None
+    try:
+        with database.get_conn(request.app.state.db_path) as conn:
+            clean_job_files(
+                conn, job_id=job_id, upload_dir=request.app.state.upload_dir,
+                processed_dir=request.app.state.processed_dir,
+            )
+    except JobNotFound:
+        raise HTTPException(status_code=404, detail="Unknown job") from None
+    except JobStillRunning:
+        raise HTTPException(status_code=409, detail="Job is still running") from None
+    except (OSError, UnsafeJobStorage):
+        log.exception("Could not discard files for job %s", job_id)
+        raise HTTPException(status_code=500, detail="Could not discard job files") from None
+    return Response(status_code=204)
 
 
 @router.get(

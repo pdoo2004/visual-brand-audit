@@ -62,6 +62,7 @@ def test_returns_the_original_bytes_with_the_right_type(client):
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/jpeg"
     assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-store"
     assert response.content == path.read_bytes()
 
 
@@ -87,6 +88,22 @@ def test_a_file_that_is_not_an_image_is_not_served(client):
     image_id = _add_image(client, path)
 
     assert client.get(f"/api/v1/images/{image_id}/file").status_code == 404
+
+
+def test_file_removed_between_validation_and_open_returns_404(client, monkeypatch):
+    path = _write_upload(client, "a.jpg", _jpeg_bytes())
+    image_id = _add_image(client, path)
+    open_file = Path.open
+
+    def remove_before_open(self, *args, **kwargs):
+        if self == path.resolve():
+            self.unlink()
+        return open_file(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", remove_before_open)
+    response = client.get(f"/api/v1/images/{image_id}/file")
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "NOT_FOUND"
 
 
 def test_upload_then_fetch_round_trip(client):
