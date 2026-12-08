@@ -97,6 +97,40 @@ def _rubric(criterion_id="exposure_brightness"):
     }
 
 
+@pytest.mark.parametrize(
+    ("actual", "minimum", "expected"),
+    [
+        (np.float64(39.999999), 40, "mean_luminance 39.999999 >= mean_luminance_min 40"),
+        (40, np.float64(40.000001), "mean_luminance 40 >= mean_luminance_min 40.000001"),
+    ],
+)
+def test_score_image_formats_numpy_bounds_for_technical_details(actual, minimum, expected):
+    rubric = _rubric()
+    rubric["criteria"][0]["params"] = {**BRIGHTNESS_PARAMS, "mean_luminance_min": minimum}
+    measurements = {**BRIGHTNESS, "mean_luminance": actual}
+
+    result = score_image(rubric, cv_results={"exposure_brightness": measurements})
+
+    row = result.criteria[0]
+    assert result.overall_score == row.score == 0.0
+    assert expected in row.evidence
+    assert row.reasons == (expected,)
+
+
+def test_score_image_displays_the_same_reading_for_both_brightness_bounds():
+    measurements = {**BRIGHTNESS, "mean_luminance": np.float64(215.000001)}
+
+    result = score_image(_rubric(), cv_results={"exposure_brightness": measurements})
+
+    row = result.criteria[0]
+    assert result.overall_score == row.score == 0.0
+    assert row.evidence[:2] == (
+        "mean_luminance 215.000001 >= mean_luminance_min 40",
+        "mean_luminance 215.000001 <= mean_luminance_max 215",
+    )
+    assert row.reasons == (row.evidence[1],)
+
+
 def test_selected_implementation_scores_its_own_measurements():
     class AlternativeBrightness(BrightnessCriterion):
         def score(self, measurements, params):

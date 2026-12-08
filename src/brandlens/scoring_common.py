@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from numbers import Real
+from numbers import Integral, Real
 from operator import ge, le
 from typing import Any, Literal, TypeAlias
 
@@ -64,6 +64,13 @@ def score_result(
     return RuleOutcome(_direct_score(value), _OK, "direct_score", (), evidence)
 
 
+def _full_precision_text(value: Real) -> str:
+    """Format native and NumPy scalars as plain numbers for the frontend."""
+    if isinstance(value, Integral):
+        return str(int(value))
+    return repr(float(value))
+
+
 def _check_thresholds(
     measurements: dict[str, Any],
     params: dict[str, Any],
@@ -77,8 +84,10 @@ def _check_thresholds(
     if not bounds:
         raise ValueError("At least one threshold is required.")
 
-    checks: list[tuple[bool, str]] = []
-    for measurement, relation, threshold in bounds:
+    checks: list[tuple[_Threshold, bool]] = []
+    precise_measurements: set[str] = set()
+    for comparison in bounds:
+        measurement, relation, threshold = comparison
         if relation == ">=":
             compare = ge
         elif relation == "<=":
@@ -87,14 +96,26 @@ def _check_thresholds(
             raise ValueError(f"Unsupported threshold operator {relation!r}.")
         value = measurements[measurement]
         bound = params[threshold]
-        passed = compare(value, bound)
+        passed = bool(compare(value, bound))
+        checks.append((comparison, passed))
         actual, target = f"{value:.6g}", f"{bound:.6g}"
-        # Keep full precision if rounding would change the displayed outcome.
+        # Technical details uses one displayed value for both ends of a range.
+        # If rounding hides a failed check, keep precision for all its bounds.
         if compare(float(actual), float(target)) != passed:
-            actual, target = repr(value), repr(bound)
+            precise_measurements.add(measurement)
+
+    details: list[tuple[bool, str]] = []
+    for (measurement, relation, threshold), passed in checks:
+        value = measurements[measurement]
+        bound = params[threshold]
+        if measurement in precise_measurements:
+            actual = _full_precision_text(value)
+            target = _full_precision_text(bound)
+        else:
+            actual, target = f"{value:.6g}", f"{bound:.6g}"
         detail = f"{measurement} {actual} {relation} {threshold} {target}"
-        checks.append((passed, detail))
-    return checks
+        details.append((passed, detail))
+    return details
 
 
 def _score_thresholds(
