@@ -280,18 +280,86 @@ export default function ConfigurationPage() {
 
           <Card className="flex flex-col gap-3">
             <h2 className="text-lg font-semibold">Brand palette</h2>
-            <p className="text-xs text-text-muted">Reference colors in #RRGGBB format used to score palette fit.</p>
+            <p className="text-xs text-text-muted">
+              Reference colors used to score palette fit. Click the swatch to open a color picker; the hex value updates automatically.
+            </p>
             <div className="flex flex-col gap-2">
-              {draft.brand_palette.map((color, index) => (
-                <div className="flex flex-wrap items-center gap-2" key={index}>
-                  <span className="h-9 w-9 rounded border border-line" style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(color) ? color : "transparent" }} />
-                  <label className="sr-only" htmlFor={`palette-${index}`}>Brand color {index + 1}</label>
-                  <input id={`palette-${index}`} className={inputStyle} value={color} onChange={(event) => setDraft((current) => current && ({ ...current, brand_palette: current.brand_palette.map((c, i) => i === index ? event.target.value : c) }))} />
-                  {editing && <Button variant="secondary" disabled={draft.brand_palette.length === 1} onClick={() => setDraft((current) => current && ({ ...current, brand_palette: current.brand_palette.filter((_, i) => i !== index) }))}>Remove</Button>}
-                </div>
-              ))}
+              {draft.brand_palette.map((color, index) => {
+                const validHex = /^#[0-9a-fA-F]{6}$/.test(color);
+                const pickerValue = validHex ? color.toLowerCase() : "#ffffff";
+                return (
+                  <div className="flex flex-wrap items-center gap-2" key={index}>
+                    <label className="relative h-9 w-9 shrink-0 cursor-pointer overflow-hidden rounded border border-line" title="Pick a color">
+                      <span className="sr-only">Pick brand color {index + 1}</span>
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                        style={{ backgroundColor: validHex ? color : "#ffffff" }}
+                      />
+                      <input
+                        type="color"
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                        value={pickerValue}
+                        disabled={!editing || saving}
+                        onChange={(event) => {
+                          const next = event.target.value.toUpperCase();
+                          setDraft((current) => current && ({
+                            ...current,
+                            brand_palette: current.brand_palette.map((c, i) => (i === index ? next : c)),
+                          }));
+                        }}
+                      />
+                    </label>
+                    <label className="sr-only" htmlFor={`palette-${index}`}>Brand color {index + 1} hex</label>
+                    <input
+                      id={`palette-${index}`}
+                      className={`${inputStyle} font-mono uppercase`}
+                      value={color}
+                      spellCheck={false}
+                      onChange={(event) => setDraft((current) => current && ({
+                        ...current,
+                        brand_palette: current.brand_palette.map((c, i) => (i === index ? event.target.value : c)),
+                      }))}
+                      onBlur={(event) => {
+                        const raw = event.target.value.trim();
+                        const normalized = raw.startsWith("#") ? raw : `#${raw}`;
+                        if (/^#[0-9a-fA-F]{6}$/.test(normalized)) {
+                          setDraft((current) => current && ({
+                            ...current,
+                            brand_palette: current.brand_palette.map((c, i) => (i === index ? normalized.toUpperCase() : c)),
+                          }));
+                        }
+                      }}
+                    />
+                    {editing && (
+                      <Button
+                        variant="secondary"
+                        disabled={draft.brand_palette.length === 1}
+                        onClick={() => setDraft((current) => current && ({
+                          ...current,
+                          brand_palette: current.brand_palette.filter((_, i) => i !== index),
+                        }))}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            {editing && <div><Button variant="secondary" onClick={() => setDraft((current) => current && ({ ...current, brand_palette: [...current.brand_palette, "#000000"] }))}>Add color</Button></div>}
+            {editing && (
+              <div>
+                <Button
+                  variant="secondary"
+                  onClick={() => setDraft((current) => current && ({
+                    ...current,
+                    brand_palette: [...current.brand_palette, "#FFFFFF"],
+                  }))}
+                >
+                  Add color
+                </Button>
+              </div>
+            )}
           </Card>
 
           <section className="flex flex-col gap-3" aria-label="Criteria">
