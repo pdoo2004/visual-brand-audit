@@ -179,27 +179,24 @@ docker compose exec -T api python -m brandlens.api.cleanup
 | Web Crawler | Playwright + BeautifulSoup, bounded page traversal |
 | Image Preprocessor | Filters logos/icons, standardizes photos for analysis |
 | Computer Vision Analyzer | OpenCV/NumPy/scikit-learn — quantifiable attributes |
-| Model Serving | vLLM over `POST /v1/chat/completions`. Local default is Ollama `gemma4:e4b`; demos serve the fine-tuned Gemma 4 12B on VT ARC |
+| Model Serving | vLLM over `POST /v1/chat/completions`. Local default is Ollama `gemma4:e4b`; production-style demos serve the BrandLens Gemma 4 12B LoRA on a GPU host (AWS / GCP / any vLLM box) |
 | Scoring Engine | Combines CV + VLM output against JSON rubric |
 | Data Storage | SQLite for results + file cache for images |
 
 ### Run the fine-tuned VLM (handoff)
 
-**Start here:** [`docs/models/run-finetuned-vlm.md`](docs/models/run-finetuned-vlm.md) — how the UI wires to the API, how to point the API at ARC / AWS / GCP / any GPU host, and the default ports (`8000` model · `8001` API · `5173` UI).
+**Start here:** [`docs/models/run-finetuned-vlm.md`](docs/models/run-finetuned-vlm.md) — AWS/GCP (or any GPU) serve steps, frontend wiring, and ports (`8000` model · `8001` API · `5173` UI).
 
-**CapOne B1 LoRA on Hugging Face:** [`krishna1644/brandlens-gemma4-12b-b1-lora`](https://huggingface.co/krishna1644/brandlens-gemma4-12b-b1-lora) (merge onto `google/gemma-4-12B-it`, then serve with vLLM).
+**BrandLens B1 LoRA:** [`krishna1644/brandlens-gemma4-12b-b1-lora`](https://huggingface.co/krishna1644/brandlens-gemma4-12b-b1-lora) — merge onto `google/gemma-4-12B-it`, serve with vLLM, point the API at `/v1`.
 
 | Doc | What it covers |
 |---|---|
-| `docs/models/run-finetuned-vlm.md` | **Handoff:** frontend wiring + ARC + cloud (AWS/GCP) pattern |
-| `vlm/finetune/ARC.md` | Train / merge on VT ARC |
-| `vlm/finetune/DEMO.md` | Demo-day serve + SSH tunnel + laptop API/UI |
-| `vlm/finetune/VERSIONS.md` | V1 (demo default) vs V2 checkpoints |
+| `docs/models/run-finetuned-vlm.md` | **Handoff:** AWS/GCP + frontend wiring |
+| `vlm/finetune/VERSIONS.md` | V1 (demo default) vs V2 |
 | `vlm/finetune/INFERENCE.md` | Frozen prompt and sampling knobs |
-| `docs/models/model-serving-arc.md` | Backend connection to the ARC endpoint |
 | `docs/architecture/` | Interface and data contracts |
 
-Local Vite proxies `/api` to `http://127.0.0.1:8001` by default so port `8000` stays free for the model tunnel. Override with `BRANDLENS_API_PROXY_TARGET` if needed.
+Local Vite proxies `/api` to `http://127.0.0.1:8001` by default so port `8000` stays free for the model. Override with `BRANDLENS_API_PROXY_TARGET` if needed.
 
 ## CI
 
