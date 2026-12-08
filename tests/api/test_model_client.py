@@ -135,6 +135,38 @@ def test_prompt_uses_the_target_tone_list(request_, image_path):
     assert "Do not add a tone word that is not on that list." in seen["text"]
 
 
+def _prompt_for(request: ModelRequest, image_path: Path) -> str:
+    seen = {}
+
+    def handler(r: httpx.Request):
+        seen["text"] = json.loads(r.content)["messages"][0]["content"][0]["text"]
+        return _reply(_good())
+
+    with _client(handler) as c:
+        c.judge(request, image_path)
+    return seen["text"]
+
+
+def test_prompt_follows_the_requests_target_tone(request_, image_path):
+    """A rubric that targets fewer tone words changes what the model is asked to judge."""
+    criterion = request_.criteria[0]
+    narrowed = request_.model_copy(update={"criteria": [
+        criterion.model_copy(update={"allowed_labels": ["premium", "minimalist"]})
+    ]})
+    text = _prompt_for(narrowed, image_path)
+    assert "belongs in this set. It does not have to show every word:\npremium, minimalist\n" in text
+    assert "casual" not in text.split("Criteria:")[0]
+
+
+def test_prompt_defaults_to_full_list_without_a_tone_criterion(request_, image_path):
+    other = request_.model_copy(update={"criteria": [
+        request_.criteria[0].model_copy(update={"criterion_id": "something-else",
+                                                "allowed_labels": ["premium"]})
+    ]})
+    text = _prompt_for(other, image_path)
+    assert ", ".join(RECOMMENDED_TONES) in text
+
+
 def test_from_settings(request_, image_path):
     s = Settings(model_base_url="http://x.test/v1", model_name="m", model_max_retries=0)
     with ModelClient.from_settings(

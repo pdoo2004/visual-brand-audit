@@ -9,7 +9,7 @@ Users upload photos or submit a website URL. The system crawls the site for imag
 - **Computer vision** (OpenCV, scikit-learn) — measures brightness, contrast, dominant colors, and framing
 - **Vision-language model** (Gemma 4) — judges tone, approachability, and brand fit, returning structured reasoning
 
-A scoring engine combines both layers against a configurable rubric and produces criterion-level scores with human-readable explanations. Results are displayed in a React dashboard where reviewers can mark agreement or disagreement with the AI's assessment.
+A scoring engine combines both layers against a configurable rubric and produces criterion-level scores with human-readable explanations. The tone criterion uses `settings.target_tone` from the rubric: those words go into the VLM prompt, so changing the target tone changes the fit score for the same photo. Results are displayed in a React dashboard where reviewers can mark agreement or disagreement with the AI's assessment.
 
 ## Current status
 
@@ -158,6 +158,18 @@ The API refuses oversized or malformed uploads before any job is created. The li
 
 The frontend shows the 10 MB, 20-file and 100 MB limits (`frontend/src/lib/validation.ts`). If you change the API limits, update that file to match.
 
+### Job image retention
+
+Manual file deletion is disabled by default. Set `BRANDLENS_ENABLE_JOB_FILE_CLEANUP=1` in a trusted local API environment to let **New analysis** remove a terminal job's raw and processed files. When enabled, any caller with a terminal job ID can delete its files. Keep the flag disabled on public or shared deployments unless access is restricted to callers authorized to delete that job's files. Scores, explanations, measurements, and feedback remain available after cleanup. Results pages show a placeholder when a preview is gone.
+
+The API sweeps terminal jobs older than 24 hours on startup. For a continuously running API, schedule the command below hourly using cron, Windows Task Scheduler, or your deployment scheduler. Give it the same `BRANDLENS_DB_PATH`, `BRANDLENS_UPLOAD_DIR`, and `BRANDLENS_PROCESSED_DIR` as the API. The command works independently of the **New analysis** setting.
+
+```bash
+python -m brandlens.api.cleanup
+# For the Docker Compose deployment
+docker compose exec -T api python -m brandlens.api.cleanup
+```
+
 ## Architecture
 
 | Component | Role |
@@ -167,9 +179,27 @@ The frontend shows the 10 MB, 20-file and 100 MB limits (`frontend/src/lib/valid
 | Web Crawler | Playwright + BeautifulSoup, bounded page traversal |
 | Image Preprocessor | Filters logos/icons, standardizes photos for analysis |
 | Computer Vision Analyzer | OpenCV/NumPy/scikit-learn — quantifiable attributes |
-| Model Serving | vLLM over `POST /v1/chat/completions`. Default `google/gemma-4-E4B-it`; a larger Gemma is a `VLM_MODEL` change |
+| Model Serving | vLLM over `POST /v1/chat/completions`. Local default is Ollama `gemma4:e4b`; demos serve the fine-tuned Gemma 4 12B on VT ARC |
 | Scoring Engine | Combines CV + VLM output against JSON rubric |
 | Data Storage | SQLite for results + file cache for images |
+
+### Run the fine-tuned VLM (handoff)
+
+**Start here:** [`docs/models/run-finetuned-vlm.md`](docs/models/run-finetuned-vlm.md) — how the UI wires to the API, how to point the API at ARC / AWS / GCP / any GPU host, and the default ports (`8000` model · `8001` API · `5173` UI).
+
+**CapOne B1 LoRA on Hugging Face:** [`krishna1644/brandlens-gemma4-12b-b1-lora`](https://huggingface.co/krishna1644/brandlens-gemma4-12b-b1-lora) (merge onto `google/gemma-4-12B-it`, then serve with vLLM).
+
+| Doc | What it covers |
+|---|---|
+| `docs/models/run-finetuned-vlm.md` | **Handoff:** frontend wiring + ARC + cloud (AWS/GCP) pattern |
+| `vlm/finetune/ARC.md` | Train / merge on VT ARC |
+| `vlm/finetune/DEMO.md` | Demo-day serve + SSH tunnel + laptop API/UI |
+| `vlm/finetune/VERSIONS.md` | V1 (demo default) vs V2 checkpoints |
+| `vlm/finetune/INFERENCE.md` | Frozen prompt and sampling knobs |
+| `docs/models/model-serving-arc.md` | Backend connection to the ARC endpoint |
+| `docs/architecture/` | Interface and data contracts |
+
+Local Vite proxies `/api` to `http://127.0.0.1:8001` by default so port `8000` stays free for the model tunnel. Override with `BRANDLENS_API_PROXY_TARGET` if needed.
 
 ## CI
 

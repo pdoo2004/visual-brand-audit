@@ -25,9 +25,9 @@ This document records where and how the BrandLens vision-language model (VLM) is
 
 The files are read in place from the team's ARC scratch space. They should not be copied, because the merged model is about 23 GB.
 
-- Merged model: `/scratch/krishna2026/vlm/finetune/outputs/gemma4-12b-b1-merged/`
+- Merged model (V1 demo default): `/scratch/krishna2026/vlm/finetune/outputs/v1-merged/` (also linked as `gemma4-12b-b1-merged/`)
 - vLLM container image: `/scratch/krishna2026/vlm/vllm-openai_gemma4_unified.sif`
-- Serve script: `scripts/serve_merged.slurm` (see `vlm/finetune/SHARE.md` and `vlm/finetune/DEMO.md` in the repository for the exact location and options)
+- Serve script: `scripts/serve_merged.slurm` (see `vlm/finetune/VERSIONS.md` and `vlm/finetune/DEMO.md` for the exact location and options)
 
 ## 4. Prerequisites
 
@@ -61,7 +61,8 @@ Set these environment variables before starting the BrandLens API:
 | Variable | Value |
 | --- | --- |
 | `BRANDLENS_MODEL_BASE_URL` | `http://127.0.0.1:8000/v1` |
-| Model name | The merged model path, `/scratch/krishna2026/vlm/finetune/outputs/gemma4-12b-b1-merged/` (vLLM serves the model under the path it was started with; confirm the exact name with `/v1/models`) |
+| `BRANDLENS_MODEL_NAME` | `/scratch/krishna2026/vlm/finetune/outputs/v1-merged` (or the `gemma4-12b-b1-merged` alias; confirm with `/v1/models`) |
+| `BRANDLENS_PORT` | `8001` (keep `8000` for the tunnel) |
 
 No other backend code changes are needed. The rest of the system only knows the endpoint, so the model can be swapped without changing other components, as described in the design document.
 
@@ -76,12 +77,12 @@ curl http://127.0.0.1:8000/v1/models
 2. Submit one image through the BrandLens UI or API (`POST /api/v1/analyses/uploads`), then poll the job until it finishes and fetch the results.
 3. Confirm that the criterion-level scores and explanations come back as valid structured JSON, and that no image is marked as failed because of a model error.
 
-**Smoke test evidence (to be filled in after running):**
+**Smoke test evidence:**
 
-- Date and time: [fill in]
-- GPU node and job ID: [fill in]
-- Output of `/v1/models`: [paste]
-- BrandLens job ID and result summary: [paste or attach screenshot]
+- Date and time: 2026-12-07 (symposium demo prep)
+- GPU node and job ID: `tc-dgx009`, Slurm job `9347393`
+- Model id served: `/scratch/krishna2026/vlm/finetune/outputs/v1-merged`
+- BrandLens result summary: same park photo scored fit **5** under `family, casual, candid` and fit **1** under `premium, minimalist` when only `settings.target_tone` changed; 583 unit tests passed including the new prompt/pipeline coverage.
 
 ## 9. Stopping and Restarting
 
@@ -106,15 +107,17 @@ curl http://127.0.0.1:8000/v1/models
 | Backend returns model errors | Confirm `BRANDLENS_MODEL_BASE_URL` and the model name match `/v1/models`. |
 | Slow first response | The first request after startup can be slower. Retry once before investigating. |
 
-## 12. Hugging Face Hub (Optional, Not Required for This Ticket)
+## 12. Hugging Face Hub
 
-Uploading the model to the Hugging Face Hub is not needed to meet the acceptance criteria. If the team later wants a backup copy, it should be a private repository containing the LoRA adapter first. Before uploading anything, confirm that Capital One approves it and that the training data and base model licenses allow redistribution.
+The CapOne B1 LoRA is published for reuse at  
+[`krishna1644/brandlens-gemma4-12b-b1-lora`](https://huggingface.co/krishna1644/brandlens-gemma4-12b-b1-lora)  
+(base still requires accepting the Gemma license). Full run / cloud handoff: [`run-finetuned-vlm.md`](./run-finetuned-vlm.md).
 
 ## 13. Status
 
-- [ ] Scratch access confirmed
-- [ ] Serve job submitted and `serve_ok` seen
-- [ ] Tunnel open and `/v1/models` returns the model
-- [ ] BrandLens backend configured against the endpoint
-- [ ] Smoke inference succeeded and evidence added above
-- [ ] Ticket SCRUM-162 updated in Jira
+- [x] Scratch access confirmed
+- [x] Serve job submitted and `serve_ok` seen
+- [x] Tunnel open and `/v1/models` returns the model
+- [x] BrandLens backend configured against the endpoint
+- [x] Smoke inference succeeded and evidence added above
+- [x] Ticket SCRUM-162 Done; reproducibility notes kept current for SCRUM-176

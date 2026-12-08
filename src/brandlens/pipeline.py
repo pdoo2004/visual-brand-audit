@@ -80,6 +80,23 @@ def _check_vlm_entry(entry):
         )
 
 
+def _target_tone_words(entry) -> list[str]:
+    """Configured target tone words in rubric order, lowercased, without repeats.
+
+    ``_check_vlm_entry`` has already confirmed every word is a supported tone.
+    An entry with no target tone falls back to the full recommended list.
+    """
+    target = (entry.get("settings") or {}).get("target_tone")
+    if not isinstance(target, str):
+        return list(RECOMMENDED_TONES)
+    words: list[str] = []
+    for piece in target.split(","):
+        word = piece.strip().casefold()
+        if word and word not in words:
+            words.append(word)
+    return words or list(RECOMMENDED_TONES)
+
+
 def _vlm_unavailable(reason: str, *errors: str) -> dict:
     """Envelope the scoring engine treats as unavailable_needs_review (SCRUM-139)."""
     return {"ok": False, "errors": [reason, *errors] if errors else [reason]}
@@ -104,7 +121,9 @@ def _run_vlm(image, entries, client):
                     name=entry["name"],
                     definition=entry["definition"],
                     evaluation_evidence=entry["evaluation_evidence"],
-                    allowed_labels=RECOMMENDED_TONES,  # for now allowed_labels is recommended labels
+                    # The rubric's settings.target_tone is the tone list the model
+                    # is asked to judge against; the client puts it in the prompt.
+                    allowed_labels=_target_tone_words(entry),
                 )
             ],
         )

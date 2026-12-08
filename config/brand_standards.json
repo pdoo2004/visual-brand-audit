@@ -168,7 +168,7 @@
             "Both subject criteria require a reliable subject region. Missing subjects or undefined regional measurements remain unavailable, not automatic failures.",
             "Current scorer still expects legacy framing/sharpness measurement and parameter names. These filled native thresholds require scoring-owner alignment before those two scores can be computed.",
             "Target tone lives only under settings.target_tone. allowed_labels and target_tone are not duplicated under params.",
-            "The current pipeline still reads tone fields from params and the current client uses fixed B1 tones. VLM-owner integration must honor settings.target_tone before this revised VLM configuration runs through score_photo.",
+            "The pipeline passes settings.target_tone to the VLM as the prompt's tone list and as allowed_labels, so changing the target tone changes the fit score.",
             "required_measurements lists fit_score as the required measurement. Current scoring still reads label and visible evidence from the complete VLM judgment."
             ],
         "flag_threshold_status": "configured_demo_not_calibrated"

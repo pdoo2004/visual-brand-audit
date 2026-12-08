@@ -2,6 +2,8 @@
 
 Proven working path (2026-11-21; re-verified 2026-11-24): laptop UI/API → SSH tunnel → ARC A100 vLLM serving `gemma4-12b-b1-merged`.
 
+For AWS / GCP / any GPU host and a clean frontend wiring guide, start with [`docs/models/run-finetuned-vlm.md`](../../docs/models/run-finetuned-vlm.md).
+
 Frozen model / prompt / sampling knobs: [`INFERENCE.md`](./INFERENCE.md).
 
 ## What stays on ARC

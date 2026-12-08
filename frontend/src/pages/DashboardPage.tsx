@@ -1,4 +1,5 @@
 import { useState } from "react";
+import NewAnalysisLink from "../components/NewAnalysisLink";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { jobExportUrl, type ImageResult } from "../api";
 import ImageGridControls from "../components/results/ImageGridControls";
@@ -38,9 +39,10 @@ function ResultsView({ jobId }: { jobId: string }) {
               Export CSV
             </a>
           )}
-          <Link to="/" className="shrink-0 whitespace-nowrap rounded-control bg-ink px-4 py-2 text-sm font-medium text-surface hover:bg-ink/90">
-            New analysis
-          </Link>
+          <NewAnalysisLink
+            jobId={jobId}
+            className="shrink-0 whitespace-nowrap rounded-control bg-ink px-4 py-2 text-sm font-medium text-surface hover:bg-ink/90"
+          />
         </div>
       </header>
 

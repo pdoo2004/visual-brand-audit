@@ -23,6 +23,7 @@ import httpx
 from brandlens.api.config import Settings
 from brandlens.api.schemas.vlm import ModelRequest
 from brandlens.serving.contract import build_chat_request, parse_chat_response
+from brandlens.serving.prompt_template import TARGET_TONE
 from brandlens.serving.prompt_template import render_prompt as _render_prompt
 from brandlens.vlm.validate import ParsedCriterion, validate_model_output
 
@@ -38,8 +39,24 @@ _JSON_ERRORS = frozenset(
 )
 
 
-def _render_b1_prompt() -> str:
-    return _render_prompt(["B1"])
+_TONE_CRITERION_IDS = frozenset({"B1", "tone_approachability"})
+
+
+def _target_tone(request: ModelRequest) -> str:
+    """Comma-separated target tone for the prompt.
+
+    The request's tone criterion carries the rubric's configured tone words in
+    ``allowed_labels``, so the prompt follows the rubric. A request with no tone
+    criterion falls back to the full recommended list.
+    """
+    for criterion in request.criteria:
+        if criterion.criterion_id in _TONE_CRITERION_IDS:
+            return ", ".join(criterion.allowed_labels)
+    return TARGET_TONE
+
+
+def _render_b1_prompt(target_tone: str = TARGET_TONE) -> str:
+    return _render_prompt(["B1"], target_tone=target_tone)
 
 
 class ModelFailure(Exception):
@@ -114,10 +131,13 @@ class ModelClient:
     def judge(self, request: ModelRequest, image_path: Path) -> ModelResult:
         """Return validated B1 scores for ``image_path``, or raise ``ModelFailure``.
 
-        ``request`` supplies the image id used in logs. The prompt is always the locked B1
-        prompt; the reply is accepted only when ``validate_model_output`` says so.
+        ``request`` supplies the image id used in logs and the target tone words. The prompt is
+        the locked B1 prompt with the request's target tone; the reply is accepted only when
+        ``validate_model_output`` says so.
         """
-        payload = build_chat_request(_render_b1_prompt(), image_path.read_bytes(), self._model)
+        payload = build_chat_request(
+            _render_b1_prompt(_target_tone(request)), image_path.read_bytes(), self._model
+        )
         attempts = self._max_retries + 1
         last: _Retryable | None = None
         for attempt in range(1, attempts + 1):
