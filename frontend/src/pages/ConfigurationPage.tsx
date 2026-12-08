@@ -20,6 +20,15 @@ const numberInputStyle = `${inputStyle} appearance-none [appearance:textfield] [
 function preventNumberStepping(event: KeyboardEvent<HTMLInputElement>) {
   if (event.key === "ArrowUp" || event.key === "ArrowDown") event.preventDefault();
 }
+/** Shown in the editor. Locked model-contract fields stay in JSON but are not editable here. */
+const HIDDEN_PARAM_KEYS = new Set([
+  "threshold_status",
+  // Tone VLM is trained/validated on fit 1–5; changing these only fails schema save.
+  "fit_score_min",
+  "fit_score_max",
+  "score_mapping",
+]);
+
 const parameterDescriptions: Readonly<Partial<Record<string, string>>> = {
   near_black_max: "Highest luminance (0–255) counted as near-black.",
   near_white_min: "Lowest luminance (0–255) counted as near-white.",
@@ -42,10 +51,7 @@ const parameterDescriptions: Readonly<Partial<Record<string, string>>> = {
   subject_laplacian_variance_min: "Minimum subject sharpness, measured by variance of the Laplacian.",
   detail_emphasis_index_min: "Minimum normalized difference between subject and background sharpness.",
   intentional_motion_policy: "Determines how intentional motion blur affects the sharpness result.",
-  target_tone: "Brand tone and visual qualities the model should look for in the image.",
-  fit_score_min: "Lowest tone fit rating, mapped to 0.",
-  fit_score_max: "Highest tone fit rating, mapped to 100.",
-  score_mapping: "Rule for converting the tone fit rating to a score out of 100.",
+  target_tone: "Brand tone words the model should judge against (comma-separated).",
 };
 
 function fieldName(value: string): string {
@@ -331,7 +337,9 @@ export default function ConfigurationPage() {
                         <div key={section} className="flex flex-col gap-2">
                           <h3 className="font-medium capitalize">{section === "settings" ? "Analysis settings" : "Scoring parameters"}</h3>
                           <div className="grid gap-3 sm:grid-cols-2">
-                            {Object.entries(criterion[section]).filter(([key]) => key !== "threshold_status").map(([key, value]) => (
+                            {Object.entries(criterion[section])
+                              .filter(([key]) => !HIDDEN_PARAM_KEYS.has(key))
+                              .map(([key, value]) => (
                               <label key={key} className="flex flex-col gap-1 text-sm">
                                 <span className="capitalize">{fieldName(key)}</span>
                                 {parameterDescriptions[key] && (
@@ -358,6 +366,11 @@ export default function ConfigurationPage() {
                               </label>
                             ))}
                           </div>
+                          {section === "params" && criterion.method === "vlm" && (
+                            <p className="text-xs text-text-muted">
+                              Tone fit is fixed at 1–5 by the model. Customize with target tone and criterion weight instead.
+                            </p>
+                          )}
                         </div>
                       ))}
                       <p className="text-xs text-text-muted">Required measurements: {criterion.required_measurements.join(", ")}</p>
