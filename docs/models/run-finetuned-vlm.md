@@ -27,13 +27,17 @@ ARC demo day steps: [`../../vlm/finetune/DEMO.md`](../../vlm/finetune/DEMO.md)
 | Weights | **V1 merged** (demo default) or base `google/gemma-4-12B-it` + LoRA adapter |
 | HF license | Accept Gemma ToS on Hugging Face if you download the base model |
 
-Weights are **not** in GitHub (~23 GB). Today they live on VT ARC:
+Weights are **not** in GitHub. Get them from:
 
-- Merged: `/scratch/krishna2026/vlm/finetune/outputs/v1-merged/` (alias `gemma4-12b-b1-merged/`)
-- LoRA: `/scratch/krishna2026/vlm/finetune/outputs/v1-lora/` (alias `gemma4-12b-b1-lora/`)
+| Artifact | Where |
+|---|---|
+| **LoRA adapter (portable)** | [`krishna1644/brandlens-gemma4-12b-b1-lora`](https://huggingface.co/krishna1644/brandlens-gemma4-12b-b1-lora) on Hugging Face |
+| Merged serve folder (ARC demos) | `/scratch/krishna2026/vlm/finetune/outputs/v1-merged/` (alias `gemma4-12b-b1-merged/`) |
+| LoRA on ARC | `/scratch/krishna2026/vlm/finetune/outputs/v1-lora/` |
 
-Teammates with ARC access: see [`../../vlm/finetune/SHARE.md`](../../vlm/finetune/SHARE.md).  
-For AWS/GCP: copy the merged folder to object storage / disk after CapOne approves redistribution (do not publish CapOne-trained weights publicly without approval).
+Teammates with ARC access can also read scratch in place: [`../../vlm/finetune/SHARE.md`](../../vlm/finetune/SHARE.md).
+
+For AWS/GCP: download the HF LoRA (or copy the ARC merged folder), merge onto `google/gemma-4-12B-it` if you need a single vLLM checkpoint, then serve as below. Base Gemma is still gated — accept the HF license and set `HF_TOKEN`.
 
 ---
 
@@ -91,15 +95,27 @@ Examples (pick one; names change over time):
 
 Open inbound only as needed (often just SSH). Prefer private networking; use a tunnel or load balancer for HTTPS if the API is remote.
 
-### 2. Put the merged weights on the machine
+### 2. Get the CapOne B1 adapter onto the machine
+
+**Option A — Hugging Face LoRA (easiest to share):**
 
 ```bash
-# Example: from a machine that can read ARC or an approved private bucket
-# aws s3 sync s3://YOUR_PRIVATE_BUCKET/brandlens-v1-merged/ ./v1-merged/
-# gsutil -m rsync -r gs://YOUR_PRIVATE_BUCKET/brandlens-v1-merged ./v1-merged/
+huggingface-cli download krishna1644/brandlens-gemma4-12b-b1-lora --local-dir ./brandlens-b1-lora
+# Then merge onto the base (needs HF_TOKEN + Gemma license):
+#   python vlm/finetune/merge_lora.py \
+#     --base google/gemma-4-12B-it \
+#     --adapter ./brandlens-b1-lora \
+#     --output ./v1-merged
 ```
 
-You need the full merged directory BrandLens served on ARC (not just the LoRA adapter), unless you intentionally load PEFT adapters in vLLM.
+**Option B — copy an already-merged folder** from ARC or your own bucket:
+
+```bash
+# aws s3 sync s3://YOUR_BUCKET/brandlens-v1-merged/ ./v1-merged/
+# gsutil -m rsync -r gs://YOUR_BUCKET/brandlens-v1-merged ./v1-merged/
+```
+
+vLLM demos in this project use the **merged** folder. Loading the LoRA dynamically is possible but not our frozen path.
 
 ### 3. Serve with vLLM (OpenAI-compatible)
 
@@ -218,7 +234,6 @@ The rubric field `criteria[].settings.target_tone` (e.g. `premium, minimalist`) 
 ## What is intentionally not automated yet
 
 - No Terraform / CloudFormation / Vertex template in this repo  
-- No public Hugging Face upload of CapOne-trained weights  
 - No always-on hosted GPU — ARC jobs are session-based  
 
-Those are ops choices for a later Brand Tech deployment. The **application contract** is already cloud-agnostic: OpenAI-compatible `/v1` + two env vars + UI proxy to the API.
+The LoRA is on Hugging Face (`krishna1644/brandlens-gemma4-12b-b1-lora`). The **application contract** is cloud-agnostic: OpenAI-compatible `/v1` + two env vars + UI proxy to the API.

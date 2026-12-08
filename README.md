@@ -187,6 +187,8 @@ docker compose exec -T api python -m brandlens.api.cleanup
 
 **Start here:** [`docs/models/run-finetuned-vlm.md`](docs/models/run-finetuned-vlm.md) — how the UI wires to the API, how to point the API at ARC / AWS / GCP / any GPU host, and the default ports (`8000` model · `8001` API · `5173` UI).
 
+**CapOne B1 LoRA on Hugging Face:** [`krishna1644/brandlens-gemma4-12b-b1-lora`](https://huggingface.co/krishna1644/brandlens-gemma4-12b-b1-lora) (merge onto `google/gemma-4-12B-it`, then serve with vLLM).
+
 | Doc | What it covers |
 |---|---|
 | `docs/models/run-finetuned-vlm.md` | **Handoff:** frontend wiring + ARC + cloud (AWS/GCP) pattern |
