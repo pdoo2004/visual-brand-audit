@@ -9,7 +9,7 @@ Users upload photos or submit a website URL. The system crawls the site for imag
 - **Computer vision** (OpenCV, scikit-learn) — measures brightness, contrast, dominant colors, and framing
 - **Vision-language model** (Gemma 4) — judges tone, approachability, and brand fit, returning structured reasoning
 
-A scoring engine combines both layers against a configurable rubric and produces criterion-level scores with human-readable explanations. Results are displayed in a React dashboard where reviewers can mark agreement or disagreement with the AI's assessment.
+A scoring engine combines both layers against a configurable rubric and produces criterion-level scores with human-readable explanations. The tone criterion uses `settings.target_tone` from the rubric: those words go into the VLM prompt, so changing the target tone changes the fit score for the same photo. Results are displayed in a React dashboard where reviewers can mark agreement or disagreement with the AI's assessment.
 
 ## Current status
 
@@ -167,9 +167,22 @@ The frontend shows the 10 MB, 20-file and 100 MB limits (`frontend/src/lib/valid
 | Web Crawler | Playwright + BeautifulSoup, bounded page traversal |
 | Image Preprocessor | Filters logos/icons, standardizes photos for analysis |
 | Computer Vision Analyzer | OpenCV/NumPy/scikit-learn — quantifiable attributes |
-| Model Serving | vLLM over `POST /v1/chat/completions`. Default `google/gemma-4-E4B-it`; a larger Gemma is a `VLM_MODEL` change |
+| Model Serving | vLLM over `POST /v1/chat/completions`. Local default is Ollama `gemma4:e4b`; demos serve the fine-tuned Gemma 4 12B on VT ARC |
 | Scoring Engine | Combines CV + VLM output against JSON rubric |
 | Data Storage | SQLite for results + file cache for images |
+
+### Reproducibility (fine-tuned VLM)
+
+| Doc | What it covers |
+|---|---|
+| `vlm/finetune/ARC.md` | Train / merge on VT ARC |
+| `vlm/finetune/DEMO.md` | Demo-day serve + SSH tunnel + laptop API/UI |
+| `vlm/finetune/VERSIONS.md` | V1 (demo default) vs V2 checkpoints |
+| `vlm/finetune/INFERENCE.md` | Frozen prompt and sampling knobs |
+| `docs/models/model-serving-arc.md` | Backend connection to the ARC endpoint |
+| `docs/architecture/` | Interface and data contracts |
+
+Local Vite proxies `/api` to `http://127.0.0.1:8001` by default so port `8000` stays free for the ARC tunnel. Override with `BRANDLENS_API_PROXY_TARGET` if needed.
 
 ## CI
 
