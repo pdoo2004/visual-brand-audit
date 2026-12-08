@@ -13,13 +13,7 @@ import numpy as np
 from scipy.spatial.distance import cdist
 from sklearn.cluster import KMeans
 
-from brandlens.scoring_common import (
-    _PASS_FAIL,
-    RuleOutcome,
-    _as_float,
-    _threshold_check,
-    score_result,
-)
+from brandlens.scoring_common import RuleOutcome, _as_float, _score_thresholds
 
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
@@ -255,11 +249,8 @@ class ColorPaletteCriterion(CriterionBase):
 
     @staticmethod
     def score(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome | str:
-        """Check the palette distance against the configured maximum."""
-        mapping = params.get("score_mapping")
-        if mapping not in (None, _PASS_FAIL, "linear_distance_to_0_100"):
-            return f"Unsupported score_mapping: {mapping}"
-
+        """Pass when the palette distance is at or below the configured maximum."""
+        bounds = (("palette_distance", "<=", "palette_distance_max"),)
         maximum = _as_float(params.get("palette_distance_max"))
         if maximum is None:
             return "Missing or invalid threshold palette_distance_max."
@@ -270,9 +261,10 @@ class ColorPaletteCriterion(CriterionBase):
             return "Missing or invalid measurement palette_distance."
         if distance < 0:
             return "palette_distance must be nonnegative."
-        passed, detail = _threshold_check(
-            "palette_distance", distance, "<=", "palette_distance_max", maximum
+
+        # Palette uses one bound with the same pass/fail helper as brightness.
+        # A direct scorer can use `return 75.0` to give a score of 75/100.
+        # Use `return 75.0, detail` to include evidence with that score.
+        return _score_thresholds(
+            {"palette_distance": distance}, {"palette_distance_max": maximum}, bounds
         )
-        if not passed:
-            detail = detail.replace(" <= ", " exceeds ")
-        return score_result(passed, evidence=detail)

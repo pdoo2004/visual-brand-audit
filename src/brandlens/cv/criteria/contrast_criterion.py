@@ -85,14 +85,12 @@ class ContrastCriterion(CriterionBase):
             ("near_black_fraction", "<=", "near_black_fraction_max"),
             ("near_white_fraction", "<=", "near_white_fraction_max"),
         )
-        for _, _, name in bounds:
-            if _as_float(params.get(name)) is None:
-                return f"Missing or invalid threshold {name}."
-        for name in (
-            "luminance_std", "p5_p95_range", "near_black_fraction", "near_white_fraction",
-        ):
-            if _as_float(measurements.get(name)) is None:
-                return f"Missing or invalid measurement {name}."
+        for _, _, threshold in bounds:
+            if _as_float(params.get(threshold)) is None:
+                return f"Missing or invalid threshold {threshold}."
+        for measurement, _, _ in bounds:
+            if _as_float(measurements.get(measurement)) is None:
+                return f"Missing or invalid measurement {measurement}."
 
         if params["luminance_std_min"] > params["luminance_std_max"]:
             return "luminance_std_min must be less than or equal to luminance_std_max."

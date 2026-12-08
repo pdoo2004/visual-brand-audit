@@ -79,12 +79,12 @@ class BrightnessCriterion(CriterionBase):
             ("near_black_fraction", "<=", "near_black_fraction_max"),
             ("near_white_fraction", "<=", "near_white_fraction_max"),
         )
-        for _, _, name in bounds:
-            if _as_float(params.get(name)) is None:
-                return f"Missing or invalid threshold {name}."
-        for name in ("mean_luminance", "near_black_fraction", "near_white_fraction"):
-            if _as_float(measurements.get(name)) is None:
-                return f"Missing or invalid measurement {name}."
+        for _, _, threshold in bounds:
+            if _as_float(params.get(threshold)) is None:
+                return f"Missing or invalid threshold {threshold}."
+        for measurement, _, _ in bounds:
+            if _as_float(measurements.get(measurement)) is None:
+                return f"Missing or invalid measurement {measurement}."
 
         if params["mean_luminance_min"] > params["mean_luminance_max"]:
             return "mean_luminance_min must be less than or equal to mean_luminance_max."

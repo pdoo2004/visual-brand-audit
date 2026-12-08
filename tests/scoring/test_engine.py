@@ -166,13 +166,9 @@ class TestScoringEngine(unittest.TestCase):
                 self.assertEqual(row.rule_id, "pass_fail_thresholds")
                 self.assertEqual(row.score, expected)
                 self.assertEqual(scored.overall_score, expected)
-                if expected == 0.0:
-                    self.assertIn("palette_distance_max", row.evidence[0])
-                    self.assertIn("exceeds palette_distance_max", row.reasons[0])
-                else:
-                    self.assertEqual(
-                        row.evidence, (f"palette_distance {distance:g} <= palette_distance_max 40",)
-                    )
+                evidence = (f"palette_distance {distance:g} <= palette_distance_max 40",)
+                self.assertEqual(row.evidence, evidence)
+                self.assertEqual(row.reasons, evidence if expected == 0.0 else ())
 
         unset = _rubric(
             _criterion(

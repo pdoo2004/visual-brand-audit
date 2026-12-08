@@ -175,18 +175,20 @@ class SubjectSharpnessCriterion(CriterionBase):
             ("subject_sharpness", ">=", "subject_sharpness_min"),
             ("sharpness_ratio", ">=", "sharpness_ratio_min"),
         )
-        active = tuple(bound for bound in bounds if params.get(bound[2]) is not None)
-        if not active:
+        active_bounds = tuple(bound for bound in bounds if params.get(bound[2]) is not None)
+        if not active_bounds:
             return "Rubric thresholds unset: subject_sharpness_min and sharpness_ratio_min."
 
-        for _, _, name in active:
-            if _as_float(params[name]) is None:
-                return f"Invalid threshold {name}."
-        for measurement, _, _ in active:
+        for _, _, threshold in active_bounds:
+            if _as_float(params[threshold]) is None:
+                return f"Invalid threshold {threshold}."
+        for measurement, _, _ in active_bounds:
             if _as_float(measurements.get(measurement)) is None:
                 return f"Missing or invalid measurement {measurement}."
 
-        outcome = _score_thresholds(measurements, params, active)
+        # Score all active bounds first. A failed check can go to review
+        # when the caller marks the motion as intentional.
+        outcome = _score_thresholds(measurements, params, active_bounds)
         if not outcome.reasons:
             return outcome
 
@@ -200,6 +202,7 @@ class SubjectSharpnessCriterion(CriterionBase):
         if motion is not None and not isinstance(motion, bool):
             return "intentional_motion must be a boolean."
         return outcome
+
 
 def _sharpness_params(params: dict[str, Any]) -> dict[str, Any]:
     """Map native rubric param names onto the legacy sharpness scorer keys."""

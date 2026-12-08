@@ -4,7 +4,7 @@ The Capital One handover refactor puts computer vision (CV) measurements and sco
 
 ## Implementation changes
 
-- The five built-in classes in `cv/criteria/` measure the image in `analyze()` and evaluate those measurements in `score(measurements, params)`. Brightness and contrast check all configured thresholds. Palette uses its maximum distance. Framing accepts the center or thirds target and checks the edge margin when configured. A sharpness failure with intentional motion goes to review. [CV criteria](../src/brandlens/cv/criteria)
+- The five built-in classes in `cv/criteria/` measure the image in `analyze()`. Each `score(measurements, params)` validates its inputs and applies the rubric thresholds. Palette passes at or below `palette_distance_max` and ignores any old palette `score_mapping` field. Framing explicitly accepts either position target and requires the edge margin when configured. A sharpness failure with intentional motion goes to review. [CV criteria](../src/brandlens/cv/criteria)
 - `CriterionBase` describes the scoring contract with the `ScoreDecision` type. A scorer can return pass or fail, a finite 0–100 score, a review reason, or a decision with an explanation. `NotImplemented` requests registry lookup. [Base class](../src/brandlens/cv/criterion_base.py)
 - `score_image()` checks input availability, calls the configured scorer, converts its return, and applies the rubric weights. A supplied object must match the criterion ID and any explicit implementation ID. Direct calls without an object resolve the named implementation in `CV_REGISTRY` and return needs review if its scorer is unavailable. A legacy rubric that omits `implementation_id` can use the single registered scorer for the criterion. [Scoring engine](../src/brandlens/scoring/engine.py)
 - `scoring_common.py` holds the shared result type, numeric checks, and conversion helpers. The score converter takes a decision, optional evidence, and failure reasons. Palette compatibility and VLM mapping details live with their respective scorers. The old `scoring/rules.py` module and its CV rule map were removed. [Shared scoring helpers](../src/brandlens/scoring_common.py) · [VLM scoring](../src/brandlens/vlm/scoring.py)
@@ -28,8 +28,9 @@ For Python callers migrating from `brandlens.scoring.rules`, use `brandlens.scor
 
 ## Verification
 
-- `ruff check .` passed. `python -m pytest tests/ -q` passed 646 tests and 271 subtests.
-- Scores, weights, and availability matched `main` in 1,152 comparisons across six checked-in rubrics and 12 fixture photos. Scored rows also matched the original threshold evidence and failure reasons.
+- `ruff check .` passed. `python -m pytest tests/ -q` passed 650 tests and 271 subtests.
+- Scores, weights, and availability matched `main` in 1,152 comparisons across six checked-in rubrics and 12 fixture photos. Threshold values matched in the evidence. Palette failure evidence now uses `<=`, the shared format for an upper bound.
+- A 5,000-case synthetic check matched `25ab2ba` on scores, availability, review reasons, and evidence before the palette wording update.
 - The accuracy workflow processed 30 photos using recorded subject detections. All 150 numeric CV results and review decisions matched `main`.
 - Frontend lint and build passed. A photo upload through the real API produced pass, fail, and needs-review rows that the existing frontend schema accepted and the image details component rendered.
 

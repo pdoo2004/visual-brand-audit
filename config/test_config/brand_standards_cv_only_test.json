@@ -80,7 +80,6 @@
       ],
       "params": {
         "palette_distance_max": 40,
-        "score_mapping": "pass_fail_thresholds",
         "threshold_status": "configured_demo_not_calibrated"
       }
     },

@@ -6,7 +6,8 @@ from typing import Any
 from brandlens.scoring_common import (
     RuleOutcome,
     _as_float,
-    _threshold_check,
+    _check_thresholds,
+    _score_thresholds,
     score_result,
 )
 
@@ -116,21 +117,19 @@ class SubjectFramingCriterion(CriterionBase):
         measurements = _framing_measurements(measurements)
         params = _framing_params(params)
         position_bounds = (
-            ("center_offset", "center_offset_max"),
-            ("thirds_offset", "thirds_offset_max"),
+            ("center_offset", "<=", "center_offset_max"),
+            ("thirds_offset", "<=", "thirds_offset_max"),
         )
-        active = [
-            (measurement, name)
-            for measurement, name in position_bounds
-            if params.get(name) is not None
-        ]
-        if not active:
+        active_bounds = tuple(
+            bound for bound in position_bounds if params.get(bound[2]) is not None
+        )
+        if not active_bounds:
             return "Rubric thresholds unset: center_offset_max and thirds_offset_max."
 
-        for _, name in active:
-            if _as_float(params[name]) is None:
-                return f"Invalid threshold {name}."
-        for measurement, _ in active:
+        for _, _, threshold in active_bounds:
+            if _as_float(params[threshold]) is None:
+                return f"Invalid threshold {threshold}."
+        for measurement, _, _ in active_bounds:
             if _as_float(measurements.get(measurement)) is None:
                 return f"Missing or invalid measurement {measurement}."
 
@@ -141,22 +140,22 @@ class SubjectFramingCriterion(CriterionBase):
             if _as_float(measurements.get("edge_margin_min")) is None:
                 return "Missing or invalid measurement edge_margin_min."
 
-        position_checks = [
-            _threshold_check(measurement, measurements[measurement], "<=", name, params[name])
-            for measurement, name in active
-        ]
+        # _score_thresholds() requires every bound to pass. For position,
+        # either center or thirds can pass. The edge margin is a separate
+        # requirement when configured.
+        position_checks = _check_thresholds(measurements, params, active_bounds)
         evidence = [detail for _, detail in position_checks]
         failures: list[str] = []
         if not any(passed for passed, _ in position_checks):
             failures.append("subject is outside every configured center and thirds bound")
         if margin_min is not None:
-            passed, detail = _threshold_check(
-                "edge_margin_min", measurements["edge_margin_min"], ">=",
-                "params.edge_margin_min", margin_min,
+            margin = _score_thresholds(
+                measurements,
+                {"params.edge_margin_min": margin_min},
+                (("edge_margin_min", ">=", "params.edge_margin_min"),),
             )
-            evidence.append(detail)
-            if not passed:
-                failures.append(detail)
+            evidence.extend(margin.evidence)
+            failures.extend(margin.reasons)
         return score_result(not failures, evidence=tuple(evidence), reasons=tuple(failures))
 
 

@@ -56,8 +56,11 @@ class ExampleCriterion(CriterionBase):
 
 Return `(False, "reason")` to explain a failure, or plain `False` for a general
 explanation. A `(score, explanation)` tuple can also attach evidence to a pass
-or direct score. The built-in methods include each active comparison in their
-detailed score results. The **Technical details** dropdown displays evidence in
+or direct score. The built-in methods declare their bounds as triples of
+measurement name, relation, and threshold name. Their shared helper evaluates
+each active comparison for the detailed result. It requires at least one bound
+and accepts `>=` and `<=`. Framing applies its center-or-thirds decision in its
+own `score()` method. The **Technical details** dropdown displays evidence in
 the form `measurement value >= threshold value` or
 `measurement value <= threshold value`. The image details page uses its text
 summary when a result has no threshold comparisons to display.

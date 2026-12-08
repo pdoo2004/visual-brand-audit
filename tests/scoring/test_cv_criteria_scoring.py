@@ -11,7 +11,7 @@ from brandlens.cv.criteria.subject_sharpness_criterion import SubjectSharpnessCr
 from brandlens.cv.criterion_base import CriterionBase
 from brandlens.cv.registry import CV_REGISTRY
 from brandlens.scoring import explain_criterion, score_image
-from brandlens.scoring_common import RuleOutcome, score_result
+from brandlens.scoring_common import RuleOutcome, _score_thresholds, score_result
 
 BRIGHTNESS = {
     "mean_luminance": 40.0,
@@ -43,7 +43,7 @@ BRIGHTNESS_PARAMS = {
         (
             ColorPaletteCriterion,
             {"palette_distance": 40},
-            {"palette_distance_max": 40, "score_mapping": "linear_distance_to_0_100"},
+            {"palette_distance_max": 40},
             {"palette_distance": 40.01},
             1,
         ),
@@ -406,6 +406,19 @@ def test_invalid_palette_threshold_is_a_review_message():
         assert "palette_distance_max" in outcome
 
 
+@pytest.mark.parametrize(("distance", "score"), [(40, 100.0), (45, 0.0)])
+def test_palette_applies_the_distance_limit_with_a_stale_mapping_field(distance, score):
+    measurements = {"palette_distance": distance}
+    params = {"palette_distance_max": 40}
+    expected = ColorPaletteCriterion.score(measurements, params)
+    scored = ColorPaletteCriterion.score(
+        measurements, {**params, "score_mapping": "stale_palette_mapping"}
+    )
+
+    assert scored == expected
+    assert scored.score == score
+
+
 def test_framing_checks_either_position_and_the_optional_margin():
     params = {"center_distance_max": 0.15, "nearest_thirds_distance_max": 0.10,
               "edge_margin_min": 0.02}
@@ -418,6 +431,10 @@ def test_framing_checks_either_position_and_the_optional_margin():
         "thirds_offset 0.05 <= thirds_offset_max 0.1",
         "edge_margin_min 0.03 >= params.edge_margin_min 0.02",
     )
+    centered = SubjectFramingCriterion.score(
+        {**measurements, "center_distance": 0.15, "nearest_thirds_distance": 0.2}, params
+    )
+    assert centered.score == 100.0
     too_close = SubjectFramingCriterion.score({**measurements, "edge_margin_min": 0.01}, params)
     outside = SubjectFramingCriterion.score({**measurements, "nearest_thirds_distance": 0.2}, params)
     assert too_close.score == outside.score == 0.0
@@ -525,6 +542,18 @@ def test_pass_fail_helper_can_provide_an_explanation():
     assert direct.evidence == ("Mostly aligned.",)
 
 
+@pytest.mark.parametrize(
+    ("bounds", "error"),
+    [
+        ((), "At least one threshold is required"),
+        ((("mean_luminance", ">", "mean_luminance_min"),), "Unsupported threshold operator"),
+    ],
+)
+def test_threshold_scoring_rejects_invalid_bound_declarations(bounds, error):
+    with pytest.raises(ValueError, match=error):
+        _score_thresholds(BRIGHTNESS, BRIGHTNESS_PARAMS, bounds)
+
+
 def test_registering_a_new_criterion_once_is_enough_for_direct_scoring(monkeypatch):
     class AddedCriterion:
         criterion_id = "custom_cv"
@@ -608,4 +637,5 @@ def test_palette_explanation_does_not_hide_a_failure_near_the_boundary():
         {"palette_distance": 40.00001}, {"palette_distance_max": 40}
     )
     assert outcome.score == 0.0
-    assert "40.00001 exceeds" in outcome.evidence[0]
+    assert outcome.evidence == ("palette_distance 40.00001 <= palette_distance_max 40.0",)
+    assert outcome.reasons == outcome.evidence
