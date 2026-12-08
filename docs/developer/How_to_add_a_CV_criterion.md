@@ -51,7 +51,7 @@ class ExampleCriterion(CriterionBase):
             return "Example limit is missing or invalid."
         if distance > maximum:
             return False, f"example_distance {distance} exceeds example_max {maximum}"
-        return True
+        return True, f"example_distance {distance} <= example_max {maximum}"
 ```
 
 `_as_float()` converts finite inputs such as `np.float32` and `np.int64` to Python
