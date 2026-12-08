@@ -107,9 +107,11 @@ curl http://127.0.0.1:8000/v1/models
 | Backend returns model errors | Confirm `BRANDLENS_MODEL_BASE_URL` and the model name match `/v1/models`. |
 | Slow first response | The first request after startup can be slower. Retry once before investigating. |
 
-## 12. Hugging Face Hub (Optional, Not Required for This Ticket)
+## 12. Hugging Face Hub
 
-Uploading the model to the Hugging Face Hub is not needed to meet the acceptance criteria. If the team later wants a backup copy, it should be a private repository containing the LoRA adapter first. Before uploading anything, confirm that Capital One approves it and that the training data and base model licenses allow redistribution.
+The CapOne B1 LoRA is published for reuse at  
+[`krishna1644/brandlens-gemma4-12b-b1-lora`](https://huggingface.co/krishna1644/brandlens-gemma4-12b-b1-lora)  
+(base still requires accepting the Gemma license). Full run / cloud handoff: [`run-finetuned-vlm.md`](./run-finetuned-vlm.md).
 
 ## 13. Status
 
