@@ -3,7 +3,12 @@
 from math import hypot, isfinite
 from typing import Any
 
-from brandlens.scoring_common import _as_float
+from brandlens.scoring_common import (
+    RuleOutcome,
+    _as_float,
+    _threshold_check,
+    score_result,
+)
 
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
@@ -106,20 +111,27 @@ class SubjectFramingCriterion(CriterionBase):
         return result
 
     @staticmethod
-    def score(measurements: dict[str, Any], params: dict[str, Any]) -> bool | str | tuple[bool, str]:
+    def score(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome | str:
         """Pass near the center or thirds, and inside any configured margin."""
         measurements = _framing_measurements(measurements)
         params = _framing_params(params)
-        center_max = params.get("center_offset_max")
-        thirds_max = params.get("thirds_offset_max")
-        if center_max is None and thirds_max is None:
+        position_bounds = (
+            ("center_offset", "center_offset_max"),
+            ("thirds_offset", "thirds_offset_max"),
+        )
+        active = [
+            (measurement, name)
+            for measurement, name in position_bounds
+            if params.get(name) is not None
+        ]
+        if not active:
             return "Rubric thresholds unset: center_offset_max and thirds_offset_max."
 
-        for name in ("center_offset_max", "thirds_offset_max"):
-            if params.get(name) is not None and _as_float(params[name]) is None:
+        for _, name in active:
+            if _as_float(params[name]) is None:
                 return f"Invalid threshold {name}."
-        for measurement, bound in (("center_offset", center_max), ("thirds_offset", thirds_max)):
-            if bound is not None and _as_float(measurements.get(measurement)) is None:
+        for measurement, _ in active:
+            if _as_float(measurements.get(measurement)) is None:
                 return f"Missing or invalid measurement {measurement}."
 
         margin_min = params.get("edge_margin_min")
@@ -129,16 +141,23 @@ class SubjectFramingCriterion(CriterionBase):
             if _as_float(measurements.get("edge_margin_min")) is None:
                 return "Missing or invalid measurement edge_margin_min."
 
-        near_center = center_max is not None and measurements["center_offset"] <= center_max
-        near_thirds = thirds_max is not None and measurements["thirds_offset"] <= thirds_max
-        if not (near_center or near_thirds):
-            return False, "subject is outside every configured center and thirds bound"
-        if margin_min is not None and measurements["edge_margin_min"] < margin_min:
-            return False, (
-                f"edge_margin_min {measurements['edge_margin_min']} is below "
-                f"edge_margin_min {margin_min}"
+        position_checks = [
+            _threshold_check(measurement, measurements[measurement], "<=", name, params[name])
+            for measurement, name in active
+        ]
+        evidence = [detail for _, detail in position_checks]
+        failures: list[str] = []
+        if not any(passed for passed, _ in position_checks):
+            failures.append("subject is outside every configured center and thirds bound")
+        if margin_min is not None:
+            passed, detail = _threshold_check(
+                "edge_margin_min", measurements["edge_margin_min"], ">=",
+                "params.edge_margin_min", margin_min,
             )
-        return True
+            evidence.append(detail)
+            if not passed:
+                failures.append(detail)
+        return score_result(not failures, evidence=tuple(evidence), reasons=tuple(failures))
 
 
 def _framing_params(params: dict[str, Any]) -> dict[str, Any]:

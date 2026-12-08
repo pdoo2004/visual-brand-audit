@@ -27,9 +27,9 @@ BRIGHTNESS_PARAMS = {
 
 
 @pytest.mark.parametrize(
-    ("criterion", "measurements", "params", "outside"),
+    ("criterion", "measurements", "params", "outside", "comparison_count"),
     [
-        (BrightnessCriterion, BRIGHTNESS, BRIGHTNESS_PARAMS, {"mean_luminance": 39.99}),
+        (BrightnessCriterion, BRIGHTNESS, BRIGHTNESS_PARAMS, {"mean_luminance": 39.99}, 4),
         (
             ContrastCriterion,
             {"luminance_std": 20, "p5_p95_range": 50,
@@ -38,12 +38,14 @@ BRIGHTNESS_PARAMS = {
              "p5_p95_range_min": 50, "p5_p95_range_max": 240,
              "near_black_fraction_max": 0.2, "near_white_fraction_max": 0.2},
             {"p5_p95_range": 49.99},
+            6,
         ),
         (
             ColorPaletteCriterion,
             {"palette_distance": 40},
             {"palette_distance_max": 40, "score_mapping": "linear_distance_to_0_100"},
             {"palette_distance": 40.01},
+            1,
         ),
         (
             SubjectFramingCriterion,
@@ -53,22 +55,26 @@ BRIGHTNESS_PARAMS = {
             {"center_distance_max": 0.15, "nearest_thirds_distance_max": 0.1,
              "edge_margin_min": 0.02},
             {"nearest_thirds_distance": 0.1001},
+            3,
         ),
         (
             SubjectSharpnessCriterion,
             {"subject_laplacian_variance": 100, "detail_emphasis_index": 0.2},
             {"subject_laplacian_variance_min": 100, "detail_emphasis_index_min": 0.2},
             {"detail_emphasis_index": 0.1999},
+            2,
         ),
     ],
 )
 def test_each_criterion_passes_at_the_boundary_and_fails_just_outside(
-    criterion, measurements, params, outside,
+    criterion, measurements, params, outside, comparison_count,
 ):
-    assert criterion.score(measurements, params) is True
-    passed, reason = criterion.score({**measurements, **outside}, params)
-    assert passed is False
-    assert reason
+    passed = criterion.score(measurements, params)
+    failed = criterion.score({**measurements, **outside}, params)
+
+    assert passed.score == 100.0 and passed.reasons == ()
+    assert failed.score == 0.0 and failed.reasons
+    assert len(passed.evidence) == len(failed.evidence) == comparison_count
 
 
 def test_missing_threshold_is_unavailable_not_a_failure():
@@ -405,9 +411,16 @@ def test_framing_checks_either_position_and_the_optional_margin():
               "edge_margin_min": 0.02}
     measurements = {"center_distance": 0.3, "nearest_thirds_distance": 0.05,
                     "edge_margin_min": 0.03}
-    assert SubjectFramingCriterion.score(measurements, params) is True
-    assert SubjectFramingCriterion.score({**measurements, "edge_margin_min": 0.01}, params)[0] is False
-    assert SubjectFramingCriterion.score({**measurements, "nearest_thirds_distance": 0.2}, params)[0] is False
+    passed = SubjectFramingCriterion.score(measurements, params)
+    assert passed.score == 100.0
+    assert passed.evidence == (
+        "center_offset 0.3 <= center_offset_max 0.15",
+        "thirds_offset 0.05 <= thirds_offset_max 0.1",
+        "edge_margin_min 0.03 >= params.edge_margin_min 0.02",
+    )
+    too_close = SubjectFramingCriterion.score({**measurements, "edge_margin_min": 0.01}, params)
+    outside = SubjectFramingCriterion.score({**measurements, "nearest_thirds_distance": 0.2}, params)
+    assert too_close.score == outside.score == 0.0
     assert isinstance(SubjectFramingCriterion.score({**measurements, "edge_margin_min": None}, params), str)
 
 
@@ -429,13 +442,13 @@ def test_sharpness_only_sends_failed_intentional_motion_for_review():
               "intentional_motion_policy": "needs_review_not_automatic_fail"}
     assert SubjectSharpnessCriterion.score(
         {"subject_laplacian_variance": 120, "intentional_motion": True}, params
-    ) is True
+    ).score == 100.0
     review = SubjectSharpnessCriterion.score(
         {"subject_laplacian_variance": 50, "intentional_motion": True}, params
     )
     assert isinstance(review, str)
     assert "intentional_motion" in review
-    assert SubjectSharpnessCriterion.score({"subject_laplacian_variance": 50}, params)[0] is False
+    assert SubjectSharpnessCriterion.score({"subject_laplacian_variance": 50}, params).score == 0.0
     invalid_motion = SubjectSharpnessCriterion.score(
         {"subject_laplacian_variance": 50, "intentional_motion": "true"}, params
     )
@@ -591,8 +604,8 @@ def test_measurement_only_class_can_use_an_unambiguous_scorer_for_a_legacy_rubri
 
 
 def test_palette_explanation_does_not_hide_a_failure_near_the_boundary():
-    passed, detail = ColorPaletteCriterion.score(
+    outcome = ColorPaletteCriterion.score(
         {"palette_distance": 40.00001}, {"palette_distance_max": 40}
     )
-    assert passed is False
-    assert "40.00001 exceeds" in detail
+    assert outcome.score == 0.0
+    assert "40.00001 exceeds" in outcome.evidence[0]

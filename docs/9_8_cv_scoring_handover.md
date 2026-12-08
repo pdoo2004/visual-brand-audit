@@ -7,7 +7,7 @@ The Capital One handover refactor puts computer vision (CV) measurements and sco
 - The five built-in classes in `cv/criteria/` measure the image in `analyze()` and evaluate those measurements in `score(measurements, params)`. Brightness and contrast check all configured thresholds. Palette uses its maximum distance. Framing accepts the center or thirds target and checks the edge margin when configured. A sharpness failure with intentional motion goes to review. [CV criteria](../src/brandlens/cv/criteria)
 - `CriterionBase` describes the scoring contract with the `ScoreDecision` type. A scorer can return pass or fail, a finite 0–100 score, a review reason, or a decision with an explanation. `NotImplemented` requests registry lookup. [Base class](../src/brandlens/cv/criterion_base.py)
 - `score_image()` checks input availability, calls the configured scorer, converts its return, and applies the rubric weights. A supplied object must match the criterion ID and any explicit implementation ID. Direct calls without an object resolve the named implementation in `CV_REGISTRY` and return needs review if its scorer is unavailable. A legacy rubric that omits `implementation_id` can use the single registered scorer for the criterion. [Scoring engine](../src/brandlens/scoring/engine.py)
-- `scoring_common.py` holds the shared result type, numeric checks, and conversion helpers. The score converter takes a decision and optional evidence. Palette compatibility and VLM mapping details live with their respective scorers. The old `scoring/rules.py` module and its CV rule map were removed. [Shared scoring helpers](../src/brandlens/scoring_common.py) · [VLM scoring](../src/brandlens/vlm/scoring.py)
+- `scoring_common.py` holds the shared result type, numeric checks, and conversion helpers. The score converter takes a decision, optional evidence, and failure reasons. Palette compatibility and VLM mapping details live with their respective scorers. The old `scoring/rules.py` module and its CV rule map were removed. [Shared scoring helpers](../src/brandlens/scoring_common.py) · [VLM scoring](../src/brandlens/vlm/scoring.py)
 - The image pipeline and accuracy workflow pass the loaded CV objects to `score_image()`. VLM tone scoring continues to use the rubric’s score mapping. [Image pipeline](../src/brandlens/pipeline.py) · [Accuracy workflow](../accuracy_tests/evaluation.py)
 
 ## Behavior and compatibility
@@ -20,7 +20,7 @@ A partial image can have `overall_score=100` and `flagged=False` when the availa
 
 The sharpness analyzer measures subject and background detail. Intentional-motion review applies when the caller supplies `intentional_motion=True` in the measurements passed to the scorer. [Sharpness criterion](../src/brandlens/cv/criteria/subject_sharpness_criterion.py)
 
-The frontend reads the existing results endpoint and fields, including `overall_score`, criterion `score`, `weight`, `availability`, `explanation`, and `evidence`. Built-in passes show a general explanation with empty evidence, and failures report the first missed check. The image details page uses its text summary when there are no threshold comparisons to display. Raw measurements are available in the API's `measurements` field. [API result schema](../src/brandlens/api/schemas/results.py) · [Frontend criterion row](../frontend/src/components/results/CriterionRow.tsx)
+The frontend reads the existing results endpoint and fields, including `overall_score`, criterion `score`, `weight`, `availability`, `explanation`, and `evidence`. Built-in CV scores include every active threshold comparison in `evidence`, and failed scores record the missed checks. The existing **Technical details** dropdown uses this evidence to display measurement values and thresholds. Raw measurements are also available in the API's `measurements` field. [API result schema](../src/brandlens/api/schemas/results.py) · [Frontend criterion row](../frontend/src/components/results/CriterionRow.tsx)
 
 The existing frontend displays generic review text for unavailable criteria. It renders criterion rows for scored and partial images. When every criterion needs review, the image status is `failed` and reviewers can read the specific reasons in the API's criterion explanations. [Frontend image detail](../frontend/src/pages/ImageDetailPage.tsx)
 
@@ -29,7 +29,7 @@ For Python callers migrating from `brandlens.scoring.rules`, use `brandlens.scor
 ## Verification
 
 - `ruff check .` passed. `python -m pytest tests/ -q` passed 646 tests and 271 subtests.
-- Scores, weights, and availability matched `main` in 1,152 comparisons across six checked-in rubrics and 12 fixture photos.
+- Scores, weights, and availability matched `main` in 1,152 comparisons across six checked-in rubrics and 12 fixture photos. Scored rows also matched the original threshold evidence and failure reasons.
 - The accuracy workflow processed 30 photos using recorded subject detections. All 150 numeric CV results and review decisions matched `main`.
 - Frontend lint and build passed. A photo upload through the real API produced pass, fail, and needs-review rows that the existing frontend schema accepted and the image details component rendered.
 

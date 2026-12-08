@@ -4,7 +4,7 @@ from typing import Any
 
 import numpy as np
 
-from brandlens.scoring_common import _as_float
+from brandlens.scoring_common import RuleOutcome, _as_float, _score_thresholds
 
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
@@ -167,31 +167,28 @@ class SubjectSharpnessCriterion(CriterionBase):
         return result
 
     @staticmethod
-    def score(measurements: dict[str, Any], params: dict[str, Any]) -> bool | str | tuple[bool, str]:
+    def score(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome | str:
         """Check the configured sharpness thresholds and intentional-motion policy."""
         measurements = _sharpness_measurements(measurements)
         params = _sharpness_params(params)
-        sharpness_min = params.get("subject_sharpness_min")
-        ratio_min = params.get("sharpness_ratio_min")
-        if sharpness_min is None and ratio_min is None:
+        bounds = (
+            ("subject_sharpness", ">=", "subject_sharpness_min"),
+            ("sharpness_ratio", ">=", "sharpness_ratio_min"),
+        )
+        active = tuple(bound for bound in bounds if params.get(bound[2]) is not None)
+        if not active:
             return "Rubric thresholds unset: subject_sharpness_min and sharpness_ratio_min."
 
-        for name in ("subject_sharpness_min", "sharpness_ratio_min"):
-            if params.get(name) is not None and _as_float(params[name]) is None:
+        for _, _, name in active:
+            if _as_float(params[name]) is None:
                 return f"Invalid threshold {name}."
-        for measurement, bound in (
-            ("subject_sharpness", sharpness_min), ("sharpness_ratio", ratio_min),
-        ):
-            if bound is not None and _as_float(measurements.get(measurement)) is None:
+        for measurement, _, _ in active:
+            if _as_float(measurements.get(measurement)) is None:
                 return f"Missing or invalid measurement {measurement}."
 
-        failure = None
-        if sharpness_min is not None and measurements["subject_sharpness"] < sharpness_min:
-            failure = f"subject_sharpness {measurements['subject_sharpness']} is below {sharpness_min}"
-        elif ratio_min is not None and measurements["sharpness_ratio"] < ratio_min:
-            failure = f"sharpness_ratio {measurements['sharpness_ratio']} is below {ratio_min}"
-        if failure is None:
-            return True
+        outcome = _score_thresholds(measurements, params, active)
+        if not outcome.reasons:
+            return outcome
 
         motion = measurements.get("intentional_motion")
         if motion is True:
@@ -202,9 +199,7 @@ class SubjectSharpnessCriterion(CriterionBase):
             )
         if motion is not None and not isinstance(motion, bool):
             return "intentional_motion must be a boolean."
-        return False, failure
-
-
+        return outcome
 
 def _sharpness_params(params: dict[str, Any]) -> dict[str, Any]:
     """Map native rubric param names onto the legacy sharpness scorer keys."""

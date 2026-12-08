@@ -4,7 +4,7 @@ from typing import Any
 
 import numpy as np
 
-from brandlens.scoring_common import _as_float
+from brandlens.scoring_common import RuleOutcome, _as_float, _score_thresholds
 
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
@@ -75,12 +75,17 @@ class ContrastCriterion(CriterionBase):
         )
 
     @staticmethod
-    def score(measurements: dict[str, Any], params: dict[str, Any]) -> bool | str | tuple[bool, str]:
+    def score(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome | str:
         """Check contrast spread and clipping against the configured limits."""
-        for name in (
-            "luminance_std_min", "luminance_std_max", "p5_p95_range_min",
-            "p5_p95_range_max", "near_black_fraction_max", "near_white_fraction_max",
-        ):
+        bounds = (
+            ("luminance_std", ">=", "luminance_std_min"),
+            ("luminance_std", "<=", "luminance_std_max"),
+            ("p5_p95_range", ">=", "p5_p95_range_min"),
+            ("p5_p95_range", "<=", "p5_p95_range_max"),
+            ("near_black_fraction", "<=", "near_black_fraction_max"),
+            ("near_white_fraction", "<=", "near_white_fraction_max"),
+        )
+        for _, _, name in bounds:
             if _as_float(params.get(name)) is None:
                 return f"Missing or invalid threshold {name}."
         for name in (
@@ -89,29 +94,8 @@ class ContrastCriterion(CriterionBase):
             if _as_float(measurements.get(name)) is None:
                 return f"Missing or invalid measurement {name}."
 
-        std_min, std_max = params["luminance_std_min"], params["luminance_std_max"]
-        spread_min, spread_max = params["p5_p95_range_min"], params["p5_p95_range_max"]
-        if std_min > std_max:
+        if params["luminance_std_min"] > params["luminance_std_max"]:
             return "luminance_std_min must be less than or equal to luminance_std_max."
-        if spread_min > spread_max:
+        if params["p5_p95_range_min"] > params["p5_p95_range_max"]:
             return "p5_p95_range_min must be less than or equal to p5_p95_range_max."
-
-        std = measurements["luminance_std"]
-        if not std_min <= std <= std_max:
-            return False, f"luminance_std {std} outside luminance_std_min {std_min} and max {std_max}"
-        spread = measurements["p5_p95_range"]
-        if not spread_min <= spread <= spread_max:
-            return False, (
-                f"p5_p95_range {spread} outside p5_p95_range_min {spread_min} and max {spread_max}"
-            )
-        if measurements["near_black_fraction"] > params["near_black_fraction_max"]:
-            return False, (
-                f"near_black_fraction {measurements['near_black_fraction']} exceeds "
-                f"near_black_fraction_max {params['near_black_fraction_max']}"
-            )
-        if measurements["near_white_fraction"] > params["near_white_fraction_max"]:
-            return False, (
-                f"near_white_fraction {measurements['near_white_fraction']} exceeds "
-                f"near_white_fraction_max {params['near_white_fraction_max']}"
-            )
-        return True
+        return _score_thresholds(measurements, params, bounds)

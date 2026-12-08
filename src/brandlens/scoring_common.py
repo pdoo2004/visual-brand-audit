@@ -5,7 +5,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from numbers import Real
-from typing import Any, TypeAlias
+from operator import ge, le
+from typing import Any, Literal, TypeAlias
 
 _OK = "ok"
 _REVIEW = "unavailable_needs_review"
@@ -33,8 +34,9 @@ def score_result(
     value: bool | float,
     *,
     evidence: str | tuple[str, ...] = (),
+    reasons: tuple[str, ...] = (),
 ) -> RuleOutcome:
-    """Convert a CV decision and use any failure evidence as its reason."""
+    """Convert a CV decision with optional evidence and failure reasons."""
     # NumPy scalar comparisons often return numpy.bool_ or numpy.float32.
     # Convert scalar-like values without importing NumPy into the scorer.
     if not isinstance(value, (bool, Real)):
@@ -49,9 +51,43 @@ def score_result(
     evidence = (evidence,) if isinstance(evidence, str) else tuple(evidence)
     if isinstance(value, bool):
         score = 100.0 if value else 0.0
-        reasons = () if value else evidence
+        reasons = () if value else reasons or evidence
         return RuleOutcome(score, _OK, _PASS_FAIL, reasons, evidence)
     return RuleOutcome(_direct_score(value), _OK, "direct_score", (), evidence)
+
+
+def _threshold_check(
+    measurement: str,
+    value: float,
+    relation: Literal[">=", "<="],
+    threshold: str,
+    bound: float,
+) -> tuple[bool, str]:
+    """Compare finite inputs and format evidence for the technical details."""
+    compare = ge if relation == ">=" else le
+    passed = compare(value, bound)
+    actual, target = f"{value:.6g}", f"{bound:.6g}"
+    if compare(float(actual), float(target)) != passed:
+        actual, target = repr(value), repr(bound)
+    return passed, f"{measurement} {actual} {relation} {threshold} {target}"
+
+
+def _score_thresholds(
+    measurements: dict[str, Any],
+    params: dict[str, Any],
+    bounds: tuple[tuple[str, Literal[">=", "<="], str], ...],
+) -> RuleOutcome:
+    """Score a criterion that requires every validated threshold to hold."""
+    evidence: list[str] = []
+    failures: list[str] = []
+    for measurement, relation, threshold in bounds:
+        passed, detail = _threshold_check(
+            measurement, measurements[measurement], relation, threshold, params[threshold]
+        )
+        evidence.append(detail)
+        if not passed:
+            failures.append(detail)
+    return score_result(not failures, evidence=tuple(evidence), reasons=tuple(failures))
 
 
 def _direct_score(value: Any) -> float:

@@ -56,10 +56,11 @@ class ExampleCriterion(CriterionBase):
 
 Return `(False, "reason")` to explain a failure, or plain `False` for a general
 explanation. A `(score, explanation)` tuple can also attach evidence to a pass
-or direct score. The built-in methods check their inputs first and report the
-first failing condition. Passing built-in criteria return a general explanation
-with an empty evidence list. The image details page uses its text summary when
-the evidence has no threshold comparisons to display.
+or direct score. The built-in methods include each active comparison in their
+detailed score results. The **Technical details** dropdown displays evidence in
+the form `measurement value >= threshold value` or
+`measurement value <= threshold value`. The image details page uses its text
+summary when a result has no threshold comparisons to display.
 
 For a criterion that produces a score itself, `return 75.0` is also valid.
 Convert its score to 0–100 in the criterion. The VLM maps its 1–5 rating using
