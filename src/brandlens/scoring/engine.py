@@ -111,10 +111,13 @@ def score_image(
     cv = dict(cv_results or {})
     vlm = dict(vlm_results or {})
     criteria_by_id = dict(cv_criteria or {})
+    # Availability is known after scoring. Keep both the configured and applied
+    # weights so results can show how review cases affected the weighting.
     outcomes = [_score_spec(spec, cv, vlm, criteria_by_id) for spec in specs]
     shares = _configured_shares(specs)
     applied = _applied_weights(specs, outcomes, shares)
 
+    # Keep a result row for each selected criterion so review cases remain visible.
     criteria = tuple(
         CriterionScore(
             criterion_id=spec.criterion_id,
@@ -209,6 +212,7 @@ def _select(specs: list[_Spec], criterion_ids: Sequence[str] | None) -> list[_Sp
         raise ValueError("Unknown criterion ids: " + ", ".join(unknown))
     if len(set(criterion_ids)) != len(criterion_ids):
         raise ValueError("criterion_ids must not repeat a criterion.")
+    # Preserve the caller's order in the result rows.
     return [by_id[criterion_id] for criterion_id in criterion_ids]
 
 
@@ -227,6 +231,8 @@ def _score_spec(
 
 def _score_cv(spec: _Spec, raw: Any, criterion: Any = None) -> RuleOutcome:
     if criterion is not None:
+        # Different implementations can share a criterion ID. Check both IDs
+        # to keep the scorer tied to the rubric's implementation choice.
         configured_id = getattr(criterion, "criterion_id", spec.criterion_id)
         if configured_id != spec.criterion_id:
             raise ValueError(
@@ -242,6 +248,7 @@ def _score_cv(spec: _Spec, raw: Any, criterion: Any = None) -> RuleOutcome:
     if raw is None:
         return unavailable(_PASS_FAIL, f"No CV result for {spec.criterion_id}.")
     status, measurements, reasons = _parse_cv(raw)
+    # Preserve the analyzer's review reason before checking individual measurements.
     if status == _REVIEW:
         return unavailable(
             _PASS_FAIL, *(reasons or (f"{spec.criterion_id} measurement is unavailable.",))
@@ -256,6 +263,7 @@ def _score_cv(spec: _Spec, raw: Any, criterion: Any = None) -> RuleOutcome:
         outcome = scorer(measurements, spec.params)
         if outcome is not NotImplemented:
             return _cv_outcome(spec, outcome)
+    # A measurement-only implementation can defer scoring to the registry.
     scorer = _registered_cv_scorer(spec)
     if scorer is not None:
         outcome = scorer(measurements, spec.params)
@@ -270,6 +278,7 @@ def _score_cv(spec: _Spec, raw: Any, criterion: Any = None) -> RuleOutcome:
 def _cv_outcome(spec: _Spec, value: Any) -> RuleOutcome:
     """Convert a CV decision or review message to the shared result format."""
     if isinstance(value, RuleOutcome):
+        # Detailed returns go through the same score range checks before weighting.
         if value.availability == _OK:
             return replace(value, score=_direct_score(value.score))
         if value.availability == _REVIEW and value.score is None:
@@ -301,6 +310,8 @@ def _registered_cv_scorer(spec: _Spec):
     from brandlens.cv.criterion_base import CriterionBase
     from brandlens.cv.registry import CV_REGISTRY
 
+    # An explicit implementation ID selects a specific entry. A legacy rubric
+    # can resolve by criterion ID when it identifies one scoring implementation.
     base_score = getattr_static(CriterionBase, "score")
     matches = [
         cls for implementation_id, cls in CV_REGISTRY.items()
@@ -340,6 +351,7 @@ def _score_vlm(spec: _Spec, raw: Any) -> RuleOutcome:
 def _parse_cv(raw: Any) -> tuple[str, dict[str, Any], tuple[str, ...]]:
     if not isinstance(raw, Mapping):
         return _REVIEW, {}, ("CV result is not an object.",)
+    # The pipeline sends envelopes. Direct callers can supply measurements alone.
     if "measurements" in raw or "status" in raw:
         measurements = raw.get("measurements") or {}
         if not isinstance(measurements, Mapping):
@@ -361,6 +373,7 @@ def _lookup_vlm(results: Mapping[str, Any], criterion_id: str) -> Any:
 
 
 def _vlm_measurements(raw: Any) -> dict[str, Any] | None:
+    # Normalize both model response forms before checking the rubric's required fields.
     if isinstance(raw, Mapping):
         label = raw.get("label", raw.get("tone_label"))
         return {
@@ -387,6 +400,7 @@ def _missing(measurements: Mapping[str, Any], required: tuple[str, ...]) -> list
 
 
 def _blank(value: Any) -> bool:
+    # Zero and False are supplied measurements. Each scorer checks their types.
     if value is None:
         return True
     if isinstance(value, str):
@@ -395,6 +409,7 @@ def _blank(value: Any) -> bool:
 
 
 def _configured_shares(specs: Sequence[_Spec]) -> dict[str, float]:
+    # Normalize weights over the selected criteria before accounting for review cases.
     weights = [spec.weight for spec in specs]
     if all(weight is None for weight in weights):
         share = 1.0 / len(specs)
@@ -422,6 +437,7 @@ def _applied_weights(
     available_share = sum(shares[criterion_id] for criterion_id in available)
     applied: dict[str, float] = {}
     if available and available_share <= 0:
+        # If only zero-weight criteria scored, give those criteria equal shares.
         equal = 1.0 / len(available)
         available_set = set(available)
         for spec in specs:
@@ -445,6 +461,7 @@ def _overall(criteria: Sequence[CriterionScore]) -> float | None:
 
 
 def _status(criteria: Sequence[CriterionScore]) -> str:
+    # This status describes analysis coverage. The numeric score drives the flag.
     available = sum(1 for row in criteria if row.availability == _OK)
     if available == 0:
         return "failed"

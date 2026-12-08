@@ -2,6 +2,16 @@
 
 The Capital One handover refactor puts computer vision (CV) measurements and scoring rules in the same criterion class. The comparison baseline is `main` at commit `317f611`.
 
+## Follow one photo through the code
+
+1. Load the rubric with `load_cv_config()`. It returns `(rubric, criteria)`. A CV entry's `criterion_id` names the attribute, and `implementation_id` selects the class. The class uses `settings` to measure the image and `params` to score those measurements. [Configuration loader](../src/brandlens/config.py)
+2. Start with `score_photo()` for a loaded Pillow image. It filters by geometry, corrects orientation, converts to RGB/sRGB, and resizes when configured. It then calls `score_standardized_image()`, which also accepts an already-standardized image directly. [Image pipeline](../src/brandlens/pipeline.py) · [Preprocessing](../src/brandlens/preprocessing/preprocessor.py)
+3. Follow the selected criterion's `analyze()` method. The pipeline shares one `CVInput` across the CV criteria. Framing and sharpness use the same subject box when one is available. For a simple example, brightness measures mean grayscale intensity and the fractions of near-black and near-white pixels. The pipeline requests a model judgment when a VLM criterion is selected. [CV input](../src/brandlens/cv/cv_input.py) · [Brightness criterion](../src/brandlens/cv/criteria/brightness_criterion.py)
+4. Read `score_image()` to see how measurements become scores. It calls the selected implementation's `score()`, records evidence, and applies weights. A score of `0` participates in the average. A review result has `score=None` and receives zero applied weight. [Scoring engine](../src/brandlens/scoring/engine.py)
+5. Read the returned `(scored, cv_results, vlm_results)` together. `scored` contains the criterion rows and weighted image score. The other dictionaries carry raw measurements and model judgments. The frontend's **Technical details** dropdown reads the comparisons in each scored row's `evidence`. [Result schema](../src/brandlens/api/schemas/results.py) · [Criterion row](../frontend/src/components/results/CriterionRow.tsx)
+
+For a webpage URL, start at `run_crawler_pipeline()`. It discovers, downloads, and deduplicates images, then sends each unique image through `score_photo()`. [Crawler pipeline](../src/brandlens/crawler_pipeline.py)
+
 ## Implementation changes
 
 - The five built-in classes in `cv/criteria/` measure the image in `analyze()`. Each `score(measurements, params)` validates its inputs and applies the rubric thresholds. Palette passes at or below `palette_distance_max` and ignores any old palette `score_mapping` field. Framing explicitly accepts either position target and requires the edge margin when configured. A sharpness failure with intentional motion goes to review. [CV criteria](../src/brandlens/cv/criteria)
@@ -30,7 +40,6 @@ For Python callers migrating from `brandlens.scoring.rules`, use `brandlens.scor
 
 - `ruff check .` passed. `python -m pytest tests/ -q` passed 650 tests and 271 subtests.
 - Scores, weights, and availability matched `main` in 1,152 comparisons across six checked-in rubrics and 12 fixture photos. Threshold values matched in the evidence. Palette failure evidence now uses `<=`, the shared format for an upper bound.
-- A 5,000-case synthetic check matched `25ab2ba` on scores, availability, review reasons, and evidence before the palette wording update.
 - The accuracy workflow processed 30 photos using recorded subject detections. All 150 numeric CV results and review decisions matched `main`.
 - Frontend lint and build passed. A photo upload through the real API produced pass, fail, and needs-review rows that the existing frontend schema accepted and the image details component rendered.
 

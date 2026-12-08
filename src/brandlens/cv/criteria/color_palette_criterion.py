@@ -172,6 +172,7 @@ class ColorPaletteCriterion(CriterionBase):
         # Stable ordering also makes exact-distance ties resolve consistently.
         centers = centers[np.lexsort((centers[:, 2], centers[:, 1], centers[:, 0]))]
         counts = np.zeros(len(centers), dtype=np.int64)
+        # Count all pixels, keeping the temporary distance matrix to one batch at a time.
         for start in range(0, pixel_count, 10_000):
             lab = self._rgb_to_lab(pixels[start : start + 10_000])
             # The compiled direct-distance loop avoids per-channel broadcast
@@ -213,6 +214,7 @@ class ColorPaletteCriterion(CriterionBase):
         distances = np.linalg.norm(
             centers[:, None, :] - self._rgb_to_lab(palette_rgb)[None, :, :], axis=2
         )
+        # Weight each image color's nearest-palette distance by its pixel share.
         return float(np.dot(weights, distances.min(axis=1)))
 
     def analyze(self, data: CVInput) -> dict[str, Any]:

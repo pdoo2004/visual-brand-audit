@@ -56,6 +56,7 @@ async def run_crawler_pipeline(
     with TemporaryDirectory(prefix="brandlens-crawler-") as temp_dir:
         destination = Path(output_dir) if save_images else Path(temp_dir)
         downloads = await download_images(discovery.image_urls, destination)
+        # Score each unique image once, even when several URLs serve its content.
         unique_images, duplicates = unique_downloads(downloads.downloaded)
 
         for item in unique_images:
@@ -71,10 +72,12 @@ async def run_crawler_pipeline(
             image = None
             try:
                 image = load_image(item.path)
+                # The preview owns its pixels after the source image closes.
                 preview = image.copy()
                 preview.thumbnail((640, 480))
                 row["preview"] = preview
 
+                # The thumbnail is for display. score_photo() preprocesses the loaded image.
                 score, cv_results, vlm_results = score_photo(
                     image,
                     configuration,
@@ -86,6 +89,7 @@ async def run_crawler_pipeline(
                 row["cv_results"] = cv_results
                 row["vlm_results"] = vlm_results
             except Exception as exc:  # noqa: BLE001 - failures are isolated by image
+                # Retain this image's diagnostics alongside the successful rows.
                 row["error"] = f"{type(exc).__name__}: {exc}"
             finally:
                 if image is not None:

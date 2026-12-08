@@ -63,7 +63,7 @@ def filter_reject_reason(
     elif not isinstance(settings, FilterSettings):
         raise TypeError("settings must be a FilterSettings object.")
 
-    # Get image dimensions.
+    # Use side lengths so portrait and landscape images follow the same rules.
     width, height = image.size
     short_side = min(width, height)
     long_side = max(width, height)
@@ -95,6 +95,7 @@ def filter_photo(
             If None, the default FilterSettings are used.
 
     """
+    # Share the same decision with callers that need to report a reason.
     if filter_reject_reason(image, settings) is not None:
         return None
 

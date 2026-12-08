@@ -30,6 +30,7 @@ def explain_criterion(row: CriterionScore) -> str:
             f"(label: {label}). Evidence: {evidence}."
         )
 
+    # Keep numeric wording for direct scores, including the endpoints 0 and 100.
     if row.rule_id != "direct_score" and row.score >= 100:
         detail = row.evidence[0] if row.evidence else "all active thresholds held"
         return f"{name}: passed ({detail})."
@@ -76,6 +77,7 @@ def summarize_image(score: ImageScore) -> str:
 
 def attach_explanations(score: ImageScore) -> list[dict]:
     """Criterion mappings ready for API/DB persistence, each with ``explanation``."""
+    # Include a short explanation plus all evidence for the details panel.
     return [
         {
             "criterion_id": row.criterion_id,

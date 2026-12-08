@@ -73,6 +73,8 @@ class BrightnessCriterion(CriterionBase):
     @staticmethod
     def score(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome | str:
         """Check brightness and clipping against the configured limits."""
+        # Analysis cutoffs classify pixels. The rubric sets the allowed mean
+        # and fractions.
         bounds = (
             ("mean_luminance", ">=", "mean_luminance_min"),
             ("mean_luminance", "<=", "mean_luminance_max"),

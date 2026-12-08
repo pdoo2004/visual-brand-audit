@@ -32,6 +32,7 @@ class CriterionBase(ABC):
             raise TypeError("settings must be a dictionary or None.")
         if any(not isinstance(key, str) for key in settings):
             raise TypeError("Setting names must be strings.")
+        # Give each instance its own copy of nested defaults and overrides.
         resolved = (
             deepcopy(defaults) if defaults is not None else self.default_settings()
         )
@@ -142,6 +143,7 @@ class CriterionBase(ABC):
                     f"Undeclared measurements: {', '.join(sorted(unknown))}"
                 )
             units = {name: specs[name]["unit"] for name in measurements}
+        # Record which implementation, version, and settings produced these measurements.
         return {
             "schema_version": "1.0.0",
             "criterion_id": self.criterion_id,

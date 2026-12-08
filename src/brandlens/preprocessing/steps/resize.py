@@ -12,6 +12,7 @@ def resize_to_fit(
     None disables resizing. The image is never cropped or upscaled.
     """
     if max_size is not None:
+        # Fit both size limits with a single aspect-preserving resize.
         image.thumbnail(
             max_size,
             resample=Image.Resampling.LANCZOS,

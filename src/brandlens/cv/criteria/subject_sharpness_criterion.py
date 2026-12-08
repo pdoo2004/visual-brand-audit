@@ -125,6 +125,7 @@ class SubjectSharpnessCriterion(CriterionBase):
             & (x[None, :] >= box.left)
             & (x[None, :] < box.right)
         )
+        # Sample neighborhoods entirely within one region to measure its own detail.
         subject = np.ones(lap.shape, dtype=bool)
         background = np.ones(lap.shape, dtype=bool)
         for dy in range(3):

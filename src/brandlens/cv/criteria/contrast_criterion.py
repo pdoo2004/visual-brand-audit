@@ -64,6 +64,7 @@ class ContrastCriterion(CriterionBase):
         if not isinstance(data, CVInput):
             raise TypeError("data must be an AnalysisInput object.")
         intensity = get_intensity(data.image)
+        # Percentile spread reduces the effect of isolated bright or dark pixels.
         p5, p95 = np.percentile(intensity, [5, 95], method="linear")
         measurements = {
             "luminance_std": float(np.std(intensity, ddof=0)),

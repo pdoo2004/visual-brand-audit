@@ -96,6 +96,8 @@ class SubjectFramingCriterion(CriterionBase):
             "subject_center_x": cx,
             "subject_center_y": cy,
             "subject_box_area_fraction": (box.right - box.left) * (box.bottom - box.top),
+            # Measure offsets in pixels before normalizing by the diagonal to account
+            # for the image's aspect ratio.
             "center_distance": hypot((cx - 0.5) * width, (cy - 0.5) * height) / diagonal,
             "nearest_thirds_distance": min(
                 hypot((cx - x) * width, (cy - y) * height) / diagonal
@@ -182,6 +184,7 @@ def _framing_measurements(measurements: dict[str, Any]) -> dict[str, Any]:
             for name in ("left_margin", "right_margin", "top_margin", "bottom_margin")
         ]
         present = [value for value in margins if value is not None]
+        # A missing side could be the closest edge, so require all four margins.
         if len(present) == len(margins):
             out["edge_margin_min"] = min(present)
     return out

@@ -65,6 +65,8 @@ def _read_json(path: Path):
             is not an object, or duplicate keys/non-finite constants occur.
     """
     try:
+        # Catch duplicate keys and non-finite constants during parsing, before
+        # schema validation sees the resulting dictionary.
         result = json.loads(
             path.read_text(encoding="utf-8"),
             object_pairs_hook=_object,
@@ -145,6 +147,8 @@ def load_cv_config(
 
     # 4. Select the implementation lookup and prepare the output dictionary.
     # Registry values are classes; criteria values will be initialized objects.
+    # A custom registry applies to this load, and the instances carry its
+    # implementation choices into measurement and scoring.
     implementations = CV_REGISTRY if registry is None else registry
     criteria = {}
     seen = set()
@@ -211,6 +215,6 @@ def load_cv_config(
         # constructor defaults and any injected palette. Nothing is saved to disk.
         entry["settings"] = criteria[cid].settings
 
-    # Return configuration data and ready-to-use CV objects separately.
-    # The caller's execution loop will pass a CVInput to each object.
+    # The rubric drives selection and weights. The CV objects are keyed by
+    # criterion ID and carry the settings used to measure each image.
     return rubric, criteria

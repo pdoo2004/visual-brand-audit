@@ -23,6 +23,7 @@ from brandlens.vlm.criteria import RECOMMENDED_TONES
 
 def _make_cv_input(image, criteria, subject_detector, subject_selector):
     """Share one optional subject-selection decision across all CV criteria."""
+    # Request subject detection only for selected criteria that need geometry.
     needs_subject = any(
         criterion.input_requirements().get("reliable_subject_region", False)
         for criterion in criteria.values()
@@ -110,6 +111,7 @@ def _run_vlm(image, entries, client):
         try:
             with TemporaryDirectory(prefix="brandlens-vlm-") as directory:
                 path = Path(directory) / "standardized.png"
+                # Give the model client the same standardized pixels that CV saw.
                 image.save(path, format="PNG")
                 result = client.judge(request, path)
             if len(result.criteria) != 1 or result.criteria[0].id != "B1":
@@ -187,17 +189,21 @@ def score_standardized_image(
     if selected_vlm and vlm_client is None:
         raise ValueError("VLM client is required when the JSON selects a VLM criterion.")
 
+    # Reuse one input and subject selection across the CV measurements.
     with track_current_stage("cv_input"):
         data = _make_cv_input(image, selected_cv, subject_detector, subject_selector)
+    # Key both CV measurements and model judgments by the selected rubric IDs.
     cv_results = {}
     for cid, criterion in selected_cv.items():
         with track_current_stage(f"cv:{cid}"):
             cv_results[cid] = criterion.analyze(data)
     vlm_results = _run_vlm(image, selected_vlm, vlm_client)
+    # Pass the configured objects so each result is scored by its own implementation.
     scored = score_image(
         rubric, cv_results=cv_results, vlm_results=vlm_results,
         criterion_ids=selected_ids, cv_criteria=selected_cv,
     )
+    # Keep the source measurements and judgments with the weighted score for inspection.
     return scored, cv_results, vlm_results
 
 
@@ -239,6 +245,7 @@ def score_photo(
     standardized = preprocess_image(image, filter_settings, standardization_settings)
     if standardized is None:
         raise ValueError("Image excluded by the preprocessor's geometry filter.")
+    # This wrapper owns the standardized copy and closes it after scoring.
     try:
         return score_standardized_image(
             standardized, configuration, vlm_client,

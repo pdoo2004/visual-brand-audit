@@ -28,6 +28,7 @@ def convert_to_rgb(
     source = image.copy()
     profile_bytes = source.info.get("icc_profile")
 
+    # CMYK conversion needs the source profile to interpret the ink channels.
     if source.mode == "CMYK" and not profile_bytes:
         raise ValueError("CMYK images require an embedded ICC profile.")
 
@@ -70,7 +71,7 @@ def convert_to_rgb(
     else:
         rgb = source.convert("RGB")
 
-    # Composite transparent pixels onto the configured background.
+    # Composite after conversion so the pixels and background are both in sRGB.
     if alpha is not None:
         backdrop = Image.new("RGB", rgb.size, background)
         rgb = Image.composite(rgb, backdrop, alpha)
