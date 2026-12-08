@@ -9,7 +9,8 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss()],
     server: {
       // Set BRANDLENS_API_PROXY_TARGET when the API uses a custom port.
-      proxy: { '/api': env.BRANDLENS_API_PROXY_TARGET || 'http://127.0.0.1:8000' },
+      // BrandLens API default :8001. Keep :8000 free for the ARC vLLM SSH tunnel.
+      proxy: { '/api': env.BRANDLENS_API_PROXY_TARGET || 'http://127.0.0.1:8001' },
     },
   }
 })
