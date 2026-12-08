@@ -111,8 +111,8 @@ class CriterionBase(ABC):
         """Score measurements using rubric parameters.
 
         Return a boolean, a 0–100 score, or a review reason (a string or None).
-        A ``(score, explanation)`` tuple adds evidence. The default lets
-        measurement-only classes fall back to a registered scorer.
+        A ``(score, explanation)`` tuple adds evidence. The default asks the
+        engine to look up the rubric's scorer in the registry.
         """
         return NotImplemented
 

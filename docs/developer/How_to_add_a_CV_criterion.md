@@ -140,14 +140,12 @@ scored = score_image(rubric, cv_results=cv_results, cv_criteria=criteria)
 
 The shared loader lives at `src/brandlens/config.py`; CV implementations and their registry live under `cv/`. The loader validates the rubric against the JSON schema and checks CV settings and requested measurements before constructing CV instances. VLM entries and scoring parameters stay in `rubric` for their components; this loader does not validate the VLM's supported tones or the scorer's rule semantics. The scoring engine checks availability, calls each configured criterion's `score()` method, applies weights, and computes the image result. There is no additional registry helper class, config container, or analyzer class to extend.
 
-The optional `cv_criteria` argument ensures the configured implementation's
-score method is used. Existing calls that supply only `cv_results` can find the
-implementation through `CV_REGISTRY`; no separate list of scoring functions is
-needed. A legacy measurement-only subclass that inherits `CriterionBase.score()`
-also falls back to a matching registered scorer. If multiple scoring
-implementations share a criterion ID, include its `implementation_id` or pass
-the configured object so the engine does not guess. An unknown rule is marked
-unavailable.
+Pass the loaded `criteria` as `cv_criteria` to use the configured objects. Each
+object must match the rubric's `criterion_id` and any explicit
+`implementation_id`. When scoring directly with `cv_results` alone, the engine
+looks up the exact implementation in `CV_REGISTRY`. If that scorer is
+unavailable, the criterion needs review. A legacy rubric that omits
+`implementation_id` can use the single registered scorer for the criterion.
 
 **Migration**
 

@@ -95,17 +95,17 @@ def score_image(
     may return a boolean, a 0–100 number, a review message, or None. A
     ``(result, explanation)`` tuple supplies optional evidence; a detailed
     ``RuleOutcome`` is still accepted for compatibility.
-    When no object is supplied, the scorer finds the criterion in the existing
-    CV registry; legacy rubrics without implementation ids remain supported
-    when exactly one implementation is registered for the criterion.
+    A supplied object must match the criterion id and any explicit implementation
+    id. When no object is supplied, the engine looks up the rubric's implementation
+    in the CV registry. An unresolved scorer needs review. Legacy rubrics that omit
+    ``implementation_id`` can use the single registered scorer for the criterion.
 
     Raises:
         TypeError: ``rubric`` is not a mapping or a CV scoring method returns
             an unsupported type.
-        ValueError: the rubric or the selection is not usable (unknown ids,
-            duplicate ids, mixed null and numeric weights, a non-positive
-            weight total), or a CV scoring method returns an out-of-range
-            score or inconsistent availability.
+        ValueError: the rubric or selection is invalid, a supplied CV object
+            does not match the rubric, or a CV scoring method returns an
+            out-of-range score or inconsistent availability.
     """
     specs = _select(_parse_rubric(rubric), criterion_ids)
     cv = dict(cv_results or {})
@@ -168,9 +168,11 @@ def _parse_rubric(rubric: Mapping[str, Any]) -> list[_Spec]:
         required = raw.get("required_measurements") or []
         if not isinstance(required, list) or not all(isinstance(item, str) for item in required):
             raise TypeError(f"{criterion_id} required_measurements must be a list of strings.")
-        implementation_id = raw.get("implementation_id")
-        if not isinstance(implementation_id, str):
-            implementation_id = None
+        implementation_id = None
+        if method == "cv" and "implementation_id" in raw:
+            implementation_id = raw["implementation_id"]
+            if not isinstance(implementation_id, str) or not implementation_id.strip():
+                raise ValueError(f"{criterion_id} implementation_id must be a nonempty string.")
         settings = raw.get("settings")
         specs.append(
             _Spec(
@@ -224,6 +226,19 @@ def _score_spec(
 
 
 def _score_cv(spec: _Spec, raw: Any, criterion: Any = None) -> RuleOutcome:
+    if criterion is not None:
+        configured_id = getattr(criterion, "criterion_id", spec.criterion_id)
+        if configured_id != spec.criterion_id:
+            raise ValueError(
+                f"CV criterion {configured_id!r} does not match {spec.criterion_id!r}."
+            )
+        if spec.implementation_id is not None:
+            configured_implementation = getattr(criterion, "implementation_id", None)
+            if configured_implementation != spec.implementation_id:
+                raise ValueError(
+                    f"CV implementation {configured_implementation!r} does not match "
+                    f"{spec.implementation_id!r} for {spec.criterion_id}."
+                )
     if raw is None:
         return unavailable(_PASS_FAIL, f"No CV result for {spec.criterion_id}.")
     status, measurements, reasons = _parse_cv(raw)
@@ -236,26 +251,20 @@ def _score_cv(spec: _Spec, raw: Any, criterion: Any = None) -> RuleOutcome:
     missing = _missing(measurements, spec.required_measurements)
     if missing:
         return unavailable(_PASS_FAIL, "Missing measurements: " + ", ".join(missing) + ".")
-    if criterion is not None:
-        configured_id = getattr(criterion, "criterion_id", spec.criterion_id)
-        if configured_id != spec.criterion_id:
-            raise ValueError(
-                f"CV criterion {configured_id!r} does not match {spec.criterion_id!r}."
-            )
-        scorer = getattr(criterion, "score", None)
-        if callable(scorer):
-            outcome = scorer(measurements, spec.params)
-            if outcome is not NotImplemented:
-                return _cv_outcome(spec, outcome)
+    scorer = getattr(criterion, "score", None)
+    if callable(scorer):
+        outcome = scorer(measurements, spec.params)
+        if outcome is not NotImplemented:
+            return _cv_outcome(spec, outcome)
     scorer = _registered_cv_scorer(spec)
     if scorer is not None:
         outcome = scorer(measurements, spec.params)
         if outcome is not NotImplemented:
             return _cv_outcome(spec, outcome)
-    return unavailable(
-        "unsupported_criterion",
-        f"No scoring rule is registered for {spec.criterion_id}.",
-    )
+    identifier = spec.criterion_id
+    if spec.implementation_id is not None:
+        identifier = f"{identifier} (implementation_id {spec.implementation_id!r})"
+    return unavailable("unsupported_criterion", f"No scoring rule is registered for {identifier}.")
 
 
 def _cv_outcome(spec: _Spec, value: Any) -> RuleOutcome:
@@ -287,29 +296,25 @@ def _cv_outcome(spec: _Spec, value: Any) -> RuleOutcome:
 
 
 def _registered_cv_scorer(spec: _Spec):
-    """Find an implementation in the existing CV registry, without another map."""
+    """Resolve an explicit implementation or an unambiguous legacy scorer."""
     # Lazy import prevents the VLM-only path from loading CV image dependencies.
     from brandlens.cv.criterion_base import CriterionBase
     from brandlens.cv.registry import CV_REGISTRY
 
     base_score = getattr_static(CriterionBase, "score")
     matches = [
-        cls for cls in CV_REGISTRY.values()
-        if cls.criterion_id == spec.criterion_id
+        cls for implementation_id, cls in CV_REGISTRY.items()
+        if (spec.implementation_id is None or implementation_id == spec.implementation_id)
+        and cls.criterion_id == spec.criterion_id
+        and getattr(cls, "implementation_id", None) == implementation_id
         and getattr_static(cls, "score", None) not in (None, base_score)
     ]
-    selected = CV_REGISTRY.get(spec.implementation_id) if spec.implementation_id else None
-    if selected not in matches:
-        # Older direct-scoring rubrics omit implementation_id. A single matching
-        # class is unambiguous; never silently choose between alternatives.
-        selected = matches[0] if len(matches) == 1 else None
-    if selected is None:
+    if len(matches) != 1:
         return None
-    descriptor = getattr_static(selected, "score", None)
+    selected = matches[0]
+    descriptor = getattr_static(selected, "score")
     if isinstance(descriptor, (staticmethod, classmethod)):
         return selected.score
-    if descriptor is None:
-        return None
     # Instance methods may use measurement settings. The pipeline normally
     # passes an already-constructed object; this supports direct scorer calls.
     return getattr(selected(spec.settings or {}), "score", None)

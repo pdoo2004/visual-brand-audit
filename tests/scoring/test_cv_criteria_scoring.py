@@ -108,6 +108,62 @@ def test_selected_implementation_scores_its_own_measurements():
     assert result.criteria[0].evidence == ("custom evidence",)
 
 
+def test_custom_implementation_id_requires_its_configured_scorer():
+    class StudioBrightness(BrightnessCriterion):
+        implementation_id = "studio_brightness"
+
+        @staticmethod
+        def score(measurements, params):
+            return False
+
+    rubric = _rubric()
+    rubric["criteria"][0]["implementation_id"] = StudioBrightness.implementation_id
+    cv_results = {"exposure_brightness": BRIGHTNESS}
+    configured = score_image(
+        rubric, cv_results=cv_results, cv_criteria={"exposure_brightness": StudioBrightness()}
+    )
+    assert configured.overall_score == 0.0
+
+    direct = score_image(rubric, cv_results=cv_results)
+    assert direct.overall_score is None
+    assert direct.criteria[0].availability == "unavailable_needs_review"
+    assert StudioBrightness.implementation_id in direct.criteria[0].reasons[0]
+
+
+@pytest.mark.parametrize("cv_results", [{"exposure_brightness": BRIGHTNESS}, {}])
+def test_score_image_rejects_a_supplied_implementation_with_the_wrong_id(cv_results):
+    rubric = _rubric()
+    rubric["criteria"][0]["implementation_id"] = "studio_brightness"
+
+    with pytest.raises(ValueError, match="pillow_grayscale_brightness.*studio_brightness"):
+        score_image(
+            rubric, cv_results=cv_results,
+            cv_criteria={"exposure_brightness": BrightnessCriterion()},
+        )
+
+
+@pytest.mark.parametrize("implementation_id", [None, "", 42])
+def test_invalid_explicit_implementation_id_cannot_trigger_legacy_fallback(implementation_id):
+    rubric = _rubric()
+    rubric["criteria"][0]["implementation_id"] = implementation_id
+
+    with pytest.raises(ValueError, match="implementation_id must be a nonempty string"):
+        score_image(rubric, cv_results={"exposure_brightness": BRIGHTNESS})
+
+
+@pytest.mark.parametrize(
+    "implementation_id", [ContrastCriterion.implementation_id, "misregistered_brightness"]
+)
+def test_incompatible_registered_implementation_needs_review(implementation_id, monkeypatch):
+    monkeypatch.setitem(CV_REGISTRY, "misregistered_brightness", BrightnessCriterion)
+    rubric = _rubric()
+    rubric["criteria"][0]["implementation_id"] = implementation_id
+    result = score_image(rubric, cv_results={"exposure_brightness": BRIGHTNESS})
+
+    assert result.criteria[0].availability == "unavailable_needs_review"
+    assert implementation_id in result.criteria[0].reasons[0]
+
+
 def test_direct_calls_and_legacy_measurement_only_classes_use_builtin_rule():
     class LegacyBrightness(CriterionBase):
         criterion_id = "exposure_brightness"
@@ -509,7 +565,7 @@ def test_direct_call_supports_registered_instance_scoring_method(monkeypatch):
     assert result.overall_score == 23
 
 
-def test_registered_measurement_only_class_can_use_the_existing_scorer(monkeypatch):
+def test_measurement_only_class_can_use_an_unambiguous_scorer_for_a_legacy_rubric(monkeypatch):
     class LegacyBrightness(CriterionBase):
         criterion_id = "exposure_brightness"
         implementation_id = "legacy_brightness"
@@ -519,12 +575,19 @@ def test_registered_measurement_only_class_can_use_the_existing_scorer(monkeypat
 
     monkeypatch.setitem(CV_REGISTRY, LegacyBrightness.implementation_id, LegacyBrightness)
     rubric = _rubric()
-    rubric["criteria"][0]["implementation_id"] = LegacyBrightness.implementation_id
     result = score_image(
         rubric, cv_results={"exposure_brightness": BRIGHTNESS},
         cv_criteria={"exposure_brightness": LegacyBrightness()},
     )
     assert result.overall_score == 100
+
+    rubric["criteria"][0]["implementation_id"] = LegacyBrightness.implementation_id
+    explicit = score_image(
+        rubric, cv_results={"exposure_brightness": BRIGHTNESS},
+        cv_criteria={"exposure_brightness": LegacyBrightness()},
+    )
+    assert explicit.criteria[0].availability == "unavailable_needs_review"
+    assert LegacyBrightness.implementation_id in explicit.criteria[0].reasons[0]
 
 
 def test_palette_explanation_does_not_hide_a_failure_near_the_boundary():

@@ -116,7 +116,7 @@ with Image.new("RGB", (640, 480), "gray") as image:
 assert scored.overall_score == 100
 ```
 
-For a direct `score_image()` call, pass the configured objects along with the measurements. The local registry is used when you load the rubric. Passing the objects makes them available to the scorer.
+For a direct `score_image()` call, pass the configured objects along with the measurements. The loader uses your local registry to create those objects. The scorer checks each object's criterion and implementation IDs against the rubric.
 
 ```python
 from brandlens.scoring import score_image
@@ -129,5 +129,7 @@ scored = score_image(
     criterion_ids=selected,
 )
 ```
+
+If you omit `cv_criteria`, `score_image()` looks up the exact implementation ID in the package registry. A custom implementation registered only in your application needs its configured object in the scoring call. An unresolved scorer returns needs review with the requested ID in the reason.
 
 Verify a measurement at the threshold, one below it, and a missing or invalid input that requests review. To ship an implementation in BrandLens itself, register it in the package registry and update the catalog tests. [Contributor guide](How_to_add_a_CV_criterion.md)
