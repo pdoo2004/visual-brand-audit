@@ -183,10 +183,13 @@ docker compose exec -T api python -m brandlens.api.cleanup
 | Scoring Engine | Combines CV + VLM output against JSON rubric |
 | Data Storage | SQLite for results + file cache for images |
 
-### Reproducibility (fine-tuned VLM)
+### Run the fine-tuned VLM (handoff)
+
+**Start here:** [`docs/models/run-finetuned-vlm.md`](docs/models/run-finetuned-vlm.md) — how the UI wires to the API, how to point the API at ARC / AWS / GCP / any GPU host, and the default ports (`8000` model · `8001` API · `5173` UI).
 
 | Doc | What it covers |
 |---|---|
+| `docs/models/run-finetuned-vlm.md` | **Handoff:** frontend wiring + ARC + cloud (AWS/GCP) pattern |
 | `vlm/finetune/ARC.md` | Train / merge on VT ARC |
 | `vlm/finetune/DEMO.md` | Demo-day serve + SSH tunnel + laptop API/UI |
 | `vlm/finetune/VERSIONS.md` | V1 (demo default) vs V2 checkpoints |
@@ -194,7 +197,7 @@ docker compose exec -T api python -m brandlens.api.cleanup
 | `docs/models/model-serving-arc.md` | Backend connection to the ARC endpoint |
 | `docs/architecture/` | Interface and data contracts |
 
-Local Vite proxies `/api` to `http://127.0.0.1:8001` by default so port `8000` stays free for the ARC tunnel. Override with `BRANDLENS_API_PROXY_TARGET` if needed.
+Local Vite proxies `/api` to `http://127.0.0.1:8001` by default so port `8000` stays free for the model tunnel. Override with `BRANDLENS_API_PROXY_TARGET` if needed.
 
 ## CI
 
