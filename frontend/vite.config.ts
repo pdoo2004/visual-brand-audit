@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => {
     server: {
       // Set BRANDLENS_API_PROXY_TARGET when the API uses a custom port.
       // BrandLens API default :8001. Keep :8000 free for the ARC vLLM SSH tunnel.
+      // Allow Cloudflare quick tunnels (and similar) to hit the Vite host header.
+      allowedHosts: true,
       proxy: { '/api': env.BRANDLENS_API_PROXY_TARGET || 'http://127.0.0.1:8001' },
     },
   }
