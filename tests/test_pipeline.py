@@ -258,3 +258,49 @@ def test_score_image_partial_when_vlm_unavailable():
     assert tone.availability == "unavailable_needs_review"
     assert tone.score is None
     assert scored.overall_score == 100.0
+
+
+def test_run_vlm_sends_the_rubrics_target_tone_to_the_client():
+    """The rubric's settings.target_tone is what the model is asked to judge against."""
+    from brandlens.api.model_client import ModelResult
+    from brandlens.vlm.validate import ParsedCriterion
+
+    entry = {
+        "criterion_id": "tone_approachability",
+        "name": "Tone and approachability",
+        "definition": "Tone fit",
+        "evaluation_evidence": "visible mood",
+        "settings": {"target_tone": "Premium, minimalist , premium"},
+    }
+    client = Mock()
+    client.judge.return_value = ModelResult(criteria=(ParsedCriterion(
+        id="B1", name="Tone and approachability", tone_label="premium",
+        tone_words=("premium",), fit_score=4, evidence="A clean white room with one chair.",
+    ),))
+    image = Image.new("RGB", (64, 64), color=(200, 180, 160))
+    try:
+        results = pipeline._run_vlm(image, [entry], client)
+    finally:
+        image.close()
+    request = client.judge.call_args.args[0]
+    assert request.criteria[0].allowed_labels == ["premium", "minimalist"]
+    assert results["tone_approachability"]["fit_score"] == 4
+
+
+def test_run_vlm_without_a_target_tone_uses_all_recommended_tones():
+    from brandlens.vlm.criteria import RECOMMENDED_TONES
+
+    entry = {
+        "criterion_id": "tone_approachability",
+        "name": "Tone",
+        "definition": "Tone fit",
+        "evaluation_evidence": "visible mood",
+    }
+    client = Mock()
+    client.judge.side_effect = ModelFailure("timeout", "request timed out", attempts=1)
+    image = Image.new("RGB", (64, 64))
+    try:
+        pipeline._run_vlm(image, [entry], client)
+    finally:
+        image.close()
+    assert client.judge.call_args.args[0].criteria[0].allowed_labels == list(RECOMMENDED_TONES)
