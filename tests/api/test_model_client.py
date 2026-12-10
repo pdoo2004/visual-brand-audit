@@ -153,7 +153,16 @@ def test_prompt_follows_the_requests_target_tone(request_, image_path):
     narrowed = request_.model_copy(update={"criteria": [
         criterion.model_copy(update={"allowed_labels": ["premium", "minimalist"]})
     ]})
-    text = _prompt_for(narrowed, image_path)
+    seen = {}
+
+    def handler(r: httpx.Request):
+        seen["text"] = json.loads(r.content)["messages"][0]["content"][0]["text"]
+        # Mock reply must use words from the narrowed target list (validate uses request tones).
+        return _reply(_good(tone_label="premium, minimalist"))
+
+    with _client(handler) as c:
+        c.judge(narrowed, image_path)
+    text = seen["text"]
     assert "belongs in this set. It does not have to show every word:\npremium, minimalist\n" in text
     assert "casual" not in text.split("Criteria:")[0]
 
