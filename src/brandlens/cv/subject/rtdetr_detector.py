@@ -50,6 +50,7 @@ class RTDetrSubjectDetector(SubjectDetectorBase):
 
     def _get_pipeline(self):
         if self._pipeline is None:
+            # Import the optional model stack on the first detection request.
             try:
                 from transformers import pipeline
             except ImportError as error:
@@ -83,6 +84,7 @@ class RTDetrSubjectDetector(SubjectDetectorBase):
             left, top, right, bottom = values
             if left > right or top > bottom:
                 raise ValueError("Detector returned reversed box coordinates.")
+            # Express the box as image fractions and clip edges that extend outside it.
             left, right = (max(0.0, min(1.0, v / width)) for v in (left, right))
             top, bottom = (max(0.0, min(1.0, v / height)) for v in (top, bottom))
             if left == right or top == bottom:

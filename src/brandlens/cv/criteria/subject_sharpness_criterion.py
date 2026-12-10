@@ -4,6 +4,8 @@ from typing import Any
 
 import numpy as np
 
+from brandlens.scoring_common import RuleOutcome, _as_float, _score_thresholds
+
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
 
@@ -19,7 +21,8 @@ class SubjectSharpnessCriterion(CriterionBase):
     Noise, texture, resolution and compression affect these measurements.
     A bounding box includes some background and its complement may contain
     other subjects. These are detail proxies, not proof of focus or saliency.
-    No resizing, enhancement, subject detection or brand scoring occurs.
+    The analyze method does not resize, enhance, detect subjects or apply
+    brand scoring; score evaluates the measurements against the rubric.
     """
 
     criterion_id = "sharpness_subject_emphasis"
@@ -122,6 +125,7 @@ class SubjectSharpnessCriterion(CriterionBase):
             & (x[None, :] >= box.left)
             & (x[None, :] < box.right)
         )
+        # Sample neighborhoods entirely within one region to measure its own detail.
         subject = np.ones(lap.shape, dtype=bool)
         background = np.ones(lap.shape, dtype=bool)
         for dy in range(3):
@@ -162,3 +166,60 @@ class SubjectSharpnessCriterion(CriterionBase):
 
         result["subject_region"] = box.to_dict()
         return result
+
+    @staticmethod
+    def score(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome | str:
+        """Check the configured sharpness thresholds and intentional-motion policy."""
+        measurements = _sharpness_measurements(measurements)
+        params = _sharpness_params(params)
+        bounds = (
+            ("subject_sharpness", ">=", "subject_sharpness_min"),
+            ("sharpness_ratio", ">=", "sharpness_ratio_min"),
+        )
+        active_bounds = tuple(bound for bound in bounds if params.get(bound[2]) is not None)
+        if not active_bounds:
+            return "Rubric thresholds unset: subject_sharpness_min and sharpness_ratio_min."
+
+        for _, _, threshold in active_bounds:
+            if _as_float(params[threshold]) is None:
+                return f"Invalid threshold {threshold}."
+        for measurement, _, _ in active_bounds:
+            if _as_float(measurements.get(measurement)) is None:
+                return f"Missing or invalid measurement {measurement}."
+
+        # Score all active bounds first. A failed check can go to review
+        # when the caller marks the motion as intentional.
+        outcome = _score_thresholds(measurements, params, active_bounds)
+        if not outcome.reasons:
+            return outcome
+
+        motion = measurements.get("intentional_motion")
+        if motion is True:
+            policy = params.get("intentional_motion_policy")
+            return (
+                f"intentional_motion is true and policy is {policy!r}. "
+                "The failing sharpness measurement needs review."
+            )
+        if motion is not None and not isinstance(motion, bool):
+            return "intentional_motion must be a boolean."
+        return outcome
+
+
+def _sharpness_params(params: dict[str, Any]) -> dict[str, Any]:
+    """Map native rubric param names onto the legacy sharpness scorer keys."""
+    out = dict(params)
+    if "subject_sharpness_min" not in out and "subject_laplacian_variance_min" in out:
+        out["subject_sharpness_min"] = out["subject_laplacian_variance_min"]
+    if "sharpness_ratio_min" not in out and "detail_emphasis_index_min" in out:
+        out["sharpness_ratio_min"] = out["detail_emphasis_index_min"]
+    return out
+
+
+def _sharpness_measurements(measurements: dict[str, Any]) -> dict[str, Any]:
+    """Map native CV sharpness measurements onto legacy scorer keys."""
+    out = dict(measurements)
+    if "subject_sharpness" not in out and "subject_laplacian_variance" in out:
+        out["subject_sharpness"] = out["subject_laplacian_variance"]
+    if "sharpness_ratio" not in out and "detail_emphasis_index" in out:
+        out["sharpness_ratio"] = out["detail_emphasis_index"]
+    return out

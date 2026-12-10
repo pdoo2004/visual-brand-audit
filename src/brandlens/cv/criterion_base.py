@@ -1,9 +1,12 @@
-"""Common interface for independent image measurement criteria."""
+"""Common interface for image measurements and their criterion scores."""
 
 from abc import ABC, abstractmethod
 from copy import deepcopy
 from inspect import getdoc
+from types import NotImplementedType
 from typing import Any
+
+from brandlens.scoring_common import ScoreDecision
 
 from .cv_input import CVInput
 
@@ -13,7 +16,8 @@ class CriterionBase(ABC):
 
     Each implementation owns settings_spec(), measurement_specs(), and its
     calculation. Settings defaults and result units are read from those specs.
-    Scoring is separate. Input images are borrowed and must not be modified.
+    Implementations may also score their measurements against rubric parameters.
+    Input images are borrowed and must not be modified.
     """
 
     def __init__(
@@ -28,6 +32,7 @@ class CriterionBase(ABC):
             raise TypeError("settings must be a dictionary or None.")
         if any(not isinstance(key, str) for key in settings):
             raise TypeError("Setting names must be strings.")
+        # Give each instance its own copy of nested defaults and overrides.
         resolved = (
             deepcopy(defaults) if defaults is not None else self.default_settings()
         )
@@ -100,6 +105,18 @@ class CriterionBase(ABC):
         """Measure standardized input without modifying it or assigning a score."""
         raise NotImplementedError
 
+    @staticmethod
+    def score(
+        measurements: dict[str, Any], params: dict[str, Any]
+    ) -> ScoreDecision | NotImplementedType:
+        """Score measurements using rubric parameters.
+
+        Return a boolean, a 0–100 score, or a review reason (a string or None).
+        A ``(score, explanation)`` tuple adds evidence. The default asks the
+        engine to look up the rubric's scorer in the registry.
+        """
+        return NotImplemented
+
     def _make_result(
         self,
         measurements: dict[str, Any],
@@ -126,6 +143,7 @@ class CriterionBase(ABC):
                     f"Undeclared measurements: {', '.join(sorted(unknown))}"
                 )
             units = {name: specs[name]["unit"] for name in measurements}
+        # Record which implementation, version, and settings produced these measurements.
         return {
             "schema_version": "1.0.0",
             "criterion_id": self.criterion_id,

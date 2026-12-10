@@ -13,6 +13,8 @@ import numpy as np
 from scipy.spatial.distance import cdist
 from sklearn.cluster import KMeans
 
+from brandlens.scoring_common import RuleOutcome, _as_float, _score_thresholds
+
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
 
@@ -170,6 +172,7 @@ class ColorPaletteCriterion(CriterionBase):
         # Stable ordering also makes exact-distance ties resolve consistently.
         centers = centers[np.lexsort((centers[:, 2], centers[:, 1], centers[:, 0]))]
         counts = np.zeros(len(centers), dtype=np.int64)
+        # Count all pixels, keeping the temporary distance matrix to one batch at a time.
         for start in range(0, pixel_count, 10_000):
             lab = self._rgb_to_lab(pixels[start : start + 10_000])
             # The compiled direct-distance loop avoids per-channel broadcast
@@ -211,6 +214,7 @@ class ColorPaletteCriterion(CriterionBase):
         distances = np.linalg.norm(
             centers[:, None, :] - self._rgb_to_lab(palette_rgb)[None, :, :], axis=2
         )
+        # Weight each image color's nearest-palette distance by its pixel share.
         return float(np.dot(weights, distances.min(axis=1)))
 
     def analyze(self, data: CVInput) -> dict[str, Any]:
@@ -243,4 +247,26 @@ class ColorPaletteCriterion(CriterionBase):
             reasons=[]
             if has_palette
             else ["No brand_palette configured; palette distance is unavailable."],
+        )
+
+    @staticmethod
+    def score(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome | str:
+        """Pass when the palette distance is at or below the configured maximum."""
+        bounds = (("palette_distance", "<=", "palette_distance_max"),)
+        maximum = _as_float(params.get("palette_distance_max"))
+        if maximum is None:
+            return "Missing or invalid threshold palette_distance_max."
+        if maximum <= 0:
+            return "palette_distance_max must be positive."
+        distance = _as_float(measurements.get("palette_distance"))
+        if distance is None:
+            return "Missing or invalid measurement palette_distance."
+        if distance < 0:
+            return "palette_distance must be nonnegative."
+
+        # Palette uses one bound with the same pass/fail helper as brightness.
+        # A direct scorer can use `return 75.0` to give a score of 75/100.
+        # Use `return 75.0, detail` to include evidence with that score.
+        return _score_thresholds(
+            {"palette_distance": distance}, {"palette_distance_max": maximum}, bounds
         )

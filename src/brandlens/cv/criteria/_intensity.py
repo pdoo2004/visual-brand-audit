@@ -35,6 +35,7 @@ def get_intensity(image: Image.Image) -> np.ndarray:
     if image.mode != "RGB":
         raise ValueError("image must be standardized to RGB before measurement.")
     with image.convert("L") as grayscale:
+        # NumPy owns the returned array after the temporary grayscale image closes.
         return np.array(grayscale, dtype=np.float64)
 
 
@@ -42,6 +43,7 @@ def measure_fractions(
     intensity: np.ndarray, settings: dict[str, Any]
 ) -> dict[str, float]:
     """Count extreme intensities, including both cutoff boundaries."""
+    # Averaging each boolean mask gives the share of pixels that meet its cutoff.
     return {
         "near_black_fraction": float(np.mean(intensity <= settings["near_black_max"])),
         "near_white_fraction": float(np.mean(intensity >= settings["near_white_min"])),

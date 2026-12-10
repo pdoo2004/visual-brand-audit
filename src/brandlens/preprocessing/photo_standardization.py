@@ -93,12 +93,14 @@ def standardize_image(
 
     _validate_image(image)
 
+    # Orient first so the output size cap applies to the displayed axes.
     oriented = (
         correct_orientation(image)
         if settings.orientation_enabled
         else image.copy()
     )
 
+    # The orientation step owns a temporary copy. The RGB result has its own pixels.
     try:
         processed = convert_to_rgb(
             oriented,
@@ -107,6 +109,7 @@ def standardize_image(
     finally:
         oriented.close()
 
+    # Resize the owned RGB image in place, then transfer it to the caller.
     try:
         return resize_to_fit(processed, settings.max_size)
     except BaseException:

@@ -4,6 +4,8 @@ from typing import Any
 
 import numpy as np
 
+from brandlens.scoring_common import RuleOutcome, _as_number, _score_thresholds
+
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
 from ._intensity import get_intensity, measure_fractions, validate_cutoffs
@@ -67,3 +69,28 @@ class BrightnessCriterion(CriterionBase):
         return self._make_result(
             measurements,
         )
+
+    @staticmethod
+    def score(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome | str:
+        """Check brightness and clipping against the configured limits."""
+        # Analysis cutoffs classify pixels. The rubric sets the allowed mean
+        # and fractions.
+        bounds = (
+            ("mean_luminance", ">=", "mean_luminance_min"),
+            ("mean_luminance", "<=", "mean_luminance_max"),
+            ("near_black_fraction", "<=", "near_black_fraction_max"),
+            ("near_white_fraction", "<=", "near_white_fraction_max"),
+        )
+        limits = {}
+        for _, _, threshold in bounds:
+            limit = _as_number(params.get(threshold))
+            if limit is None:
+                return f"Missing or invalid threshold {threshold}."
+            limits[threshold] = limit
+        for measurement, _, _ in bounds:
+            if _as_number(measurements.get(measurement)) is None:
+                return f"Missing or invalid measurement {measurement}."
+
+        if limits["mean_luminance_min"] > limits["mean_luminance_max"]:
+            return "mean_luminance_min must be less than or equal to mean_luminance_max."
+        return _score_thresholds(measurements, limits, bounds)

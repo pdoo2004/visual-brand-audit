@@ -29,6 +29,7 @@ class CVInput:
         if getattr(self.image, "n_frames", 1) > 1:
             raise ValueError("Multi-frame images are not supported.")
 
+        # Preprocessing establishes sRGB. This check verifies the Pillow image mode.
         if self.image.mode != "RGB":
             raise ValueError("image must be standardized to RGB/sRGB.")
         

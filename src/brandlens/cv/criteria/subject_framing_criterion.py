@@ -1,7 +1,15 @@
-"""Measure primary-subject placement without judging composition quality."""
+"""Measure and evaluate primary-subject placement against configured rules."""
 
 from math import hypot, isfinite
 from typing import Any
+
+from brandlens.scoring_common import (
+    RuleOutcome,
+    _as_float,
+    _check_thresholds,
+    _score_thresholds,
+    score_result,
+)
 
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
@@ -88,6 +96,8 @@ class SubjectFramingCriterion(CriterionBase):
             "subject_center_x": cx,
             "subject_center_y": cy,
             "subject_box_area_fraction": (box.right - box.left) * (box.bottom - box.top),
+            # Measure offsets in pixels before normalizing by the diagonal to account
+            # for the image's aspect ratio.
             "center_distance": hypot((cx - 0.5) * width, (cy - 0.5) * height) / diagonal,
             "nearest_thirds_distance": min(
                 hypot((cx - x) * width, (cy - y) * height) / diagonal
@@ -102,3 +112,79 @@ class SubjectFramingCriterion(CriterionBase):
         result = self._make_result(measurements)
         result["subject_region"] = box.to_dict()
         return result
+
+    @staticmethod
+    def score(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome | str:
+        """Pass near the center or thirds, and inside any configured margin."""
+        measurements = _framing_measurements(measurements)
+        params = _framing_params(params)
+        position_bounds = (
+            ("center_offset", "<=", "center_offset_max"),
+            ("thirds_offset", "<=", "thirds_offset_max"),
+        )
+        active_bounds = tuple(
+            bound for bound in position_bounds if params.get(bound[2]) is not None
+        )
+        if not active_bounds:
+            return "Rubric thresholds unset: center_offset_max and thirds_offset_max."
+
+        for _, _, threshold in active_bounds:
+            if _as_float(params[threshold]) is None:
+                return f"Invalid threshold {threshold}."
+        for measurement, _, _ in active_bounds:
+            if _as_float(measurements.get(measurement)) is None:
+                return f"Missing or invalid measurement {measurement}."
+
+        margin_min = params.get("edge_margin_min")
+        if margin_min is not None:
+            if _as_float(margin_min) is None:
+                return "Invalid threshold edge_margin_min."
+            if _as_float(measurements.get("edge_margin_min")) is None:
+                return "Missing or invalid measurement edge_margin_min."
+
+        # _score_thresholds() requires every bound to pass. For position,
+        # either center or thirds can pass. The edge margin is a separate
+        # requirement when configured.
+        position_checks = _check_thresholds(measurements, params, active_bounds)
+        evidence = [detail for _, detail in position_checks]
+        failures: list[str] = []
+        if not any(passed for passed, _ in position_checks):
+            failures.append("subject is outside every configured center and thirds bound")
+        if margin_min is not None:
+            margin = _score_thresholds(
+                measurements,
+                {"params.edge_margin_min": margin_min},
+                (("edge_margin_min", ">=", "params.edge_margin_min"),),
+            )
+            evidence.extend(margin.evidence)
+            failures.extend(margin.reasons)
+        return score_result(not failures, evidence=tuple(evidence), reasons=tuple(failures))
+
+
+def _framing_params(params: dict[str, Any]) -> dict[str, Any]:
+    """Map native rubric param names onto the legacy framing scorer keys."""
+    out = dict(params)
+    if "center_offset_max" not in out and "center_distance_max" in out:
+        out["center_offset_max"] = out["center_distance_max"]
+    if "thirds_offset_max" not in out and "nearest_thirds_distance_max" in out:
+        out["thirds_offset_max"] = out["nearest_thirds_distance_max"]
+    return out
+
+
+def _framing_measurements(measurements: dict[str, Any]) -> dict[str, Any]:
+    """Map native CV framing measurements onto legacy scorer keys."""
+    out = dict(measurements)
+    if "center_offset" not in out and "center_distance" in out:
+        out["center_offset"] = out["center_distance"]
+    if "thirds_offset" not in out and "nearest_thirds_distance" in out:
+        out["thirds_offset"] = out["nearest_thirds_distance"]
+    if "edge_margin_min" not in out:
+        margins = [
+            _as_float(out.get(name))
+            for name in ("left_margin", "right_margin", "top_margin", "bottom_margin")
+        ]
+        present = [value for value in margins if value is not None]
+        # A missing side could be the closest edge, so require all four margins.
+        if len(present) == len(margins):
+            out["edge_margin_min"] = min(present)
+    return out

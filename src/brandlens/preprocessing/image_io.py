@@ -36,6 +36,7 @@ def load_image(
     formats = tuple(value.upper() for value in supported_formats)
 
     with Image.open(path, formats=formats) as image:
+        # Inspect the frame count and dimensions before decoding the pixels.
         if getattr(image, "n_frames", 1) > 1:
             raise ValueError("Animated or multi-frame images are not supported.")
 

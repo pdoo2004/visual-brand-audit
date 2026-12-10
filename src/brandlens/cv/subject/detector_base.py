@@ -22,6 +22,7 @@ class SubjectCandidate:
     def __post_init__(self):
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("label must be a nonempty string.")
+        # Candidates and selected subjects share the same normalized box validation.
         SubjectRegion(
             self.left, self.top, self.right, self.bottom,
             reliable=False, source="candidate_validation", label=self.label,

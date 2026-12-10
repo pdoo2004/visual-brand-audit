@@ -52,6 +52,7 @@ def test_standardized_selection_skips_unselected_components_and_preserves_image(
         model_run.assert_called_once_with(image, [], None)
         scoring.assert_called_once_with(
             configuration[0], cv_results=cv, vlm_results=vlm, criterion_ids=["brightness"],
+            cv_criteria={"brightness": configuration[1]["brightness"]},
         )
         assert image.tobytes() == before
     finally:

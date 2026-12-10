@@ -74,14 +74,18 @@ class TestScoringEngine(unittest.TestCase):
 
         self.assertEqual(passed.criteria[0].score, 100.0)
         self.assertEqual(passed.criteria[0].rule_id, "pass_fail_thresholds")
+        self.assertEqual(len(passed.criteria[0].evidence), 4)
         self.assertIn("mean_luminance_min", passed.criteria[0].evidence[0])
         self.assertEqual(passed.status, "scored")
 
         self.assertEqual(failed.criteria[0].score, 0.0)
         self.assertEqual(failed.criteria[0].availability, "ok")
-        self.assertTrue(any("mean_luminance_min" in reason for reason in failed.criteria[0].reasons))
-        self.assertTrue(
-            any("near_black_fraction_max" in reason for reason in failed.criteria[0].reasons)
+        self.assertEqual(
+            failed.criteria[0].reasons,
+            (
+                "mean_luminance 10 >= mean_luminance_min 40",
+                "near_black_fraction 0.9 <= near_black_fraction_max 0.2",
+            ),
         )
 
     def test_contrast_fails_when_flat_or_harsh(self):
@@ -111,9 +115,18 @@ class TestScoringEngine(unittest.TestCase):
             values.update(overrides)
             return values
 
+        passed = score_image(rubric, cv_results={"contrast": measure()}).criteria[0]
+        self.assertEqual(passed.score, 100.0)
         self.assertEqual(
-            score_image(rubric, cv_results={"contrast": measure()}).criteria[0].score,
-            100.0,
+            passed.evidence,
+            (
+                "luminance_std 40 >= luminance_std_min 20",
+                "luminance_std 40 <= luminance_std_max 90",
+                "p5_p95_range 100 >= p5_p95_range_min 50",
+                "p5_p95_range 100 <= p5_p95_range_max 240",
+                "near_black_fraction 0 <= near_black_fraction_max 0.2",
+                "near_white_fraction 0 <= near_white_fraction_max 0.2",
+            ),
         )
         self.assertEqual(
             score_image(
@@ -153,9 +166,9 @@ class TestScoringEngine(unittest.TestCase):
                 self.assertEqual(row.rule_id, "pass_fail_thresholds")
                 self.assertEqual(row.score, expected)
                 self.assertEqual(scored.overall_score, expected)
-                self.assertIn("palette_distance_max", row.evidence[0])
-                if expected == 0.0:
-                    self.assertIn("exceeds palette_distance_max", row.reasons[0])
+                evidence = (f"palette_distance {distance:g} <= palette_distance_max 40",)
+                self.assertEqual(row.evidence, evidence)
+                self.assertEqual(row.reasons, evidence if expected == 0.0 else ())
 
         unset = _rubric(
             _criterion(

@@ -59,6 +59,7 @@ def preprocess_image(
     if getattr(image, "n_frames", 1) > 1:
         raise ValueError("Animated or multi-frame images are not supported.")
 
+    # Filter on the original dimensions before color conversion or resizing.
     with track_current_stage("photo_filter"):
         filtered = filter_photo(image, filter_settings)
     if filtered is None:
@@ -103,6 +104,7 @@ def preprocess_batch(
     )
     if not isinstance(images, Mapping):
         raise TypeError("images must be a mapping of IDs to Pillow images.")
+    # Validate all keys before creating any output images for the batch.
     for image_id in images:
         if not isinstance(image_id, str):
             raise TypeError("Image IDs must be strings.")
@@ -119,6 +121,7 @@ def preprocess_batch(
             except (TypeError, ValueError, OSError) as error:
                 result["errors"][image_id] = f"{type(error).__name__}: {error}"
                 continue
+            # A geometry rejection is a normal outcome for the batch.
             if processed is None:
                 result["excluded"][image_id] = "Rejected by geometry filter."
             else:

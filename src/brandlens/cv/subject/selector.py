@@ -75,6 +75,7 @@ class SingleSubjectSelector:
         if len(candidates) != 1:
             if self._multi_policy == "review":
                 return SubjectSelection(None, "Multiple candidate subjects require review.")
+            # Rank by the configured priority and use the other attribute to break ties.
             if self._multi_policy == "highest_confidence":
                 c = max(candidates, key=lambda item: (item.confidence, _area(item)))
                 method = "highest_confidence_v1"

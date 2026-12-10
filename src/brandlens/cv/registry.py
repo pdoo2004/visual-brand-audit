@@ -19,6 +19,7 @@ _IMPLEMENTATIONS = (
     SubjectSharpnessCriterion,
 )
 
+# Key by implementation so different algorithms can share a criterion ID.
 CV_REGISTRY = {cls.implementation_id: cls for cls in _IMPLEMENTATIONS}
 if len(CV_REGISTRY) != len(_IMPLEMENTATIONS):
     raise ValueError("Duplicate CV implementation_id.")

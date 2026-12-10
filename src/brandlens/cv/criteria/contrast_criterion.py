@@ -4,6 +4,8 @@ from typing import Any
 
 import numpy as np
 
+from brandlens.scoring_common import RuleOutcome, _as_number, _score_thresholds
+
 from ..criterion_base import CriterionBase
 from ..cv_input import CVInput
 from ._intensity import get_intensity, measure_fractions, validate_cutoffs
@@ -14,7 +16,8 @@ class ContrastCriterion(CriterionBase):
 
     Settings: near_black_max (default 10), near_white_min (default 245).
     Input must already be RGB/sRGB. Population std and linear percentiles
-    match the original measurement definitions. No brand scoring is applied.
+    match the original measurement definitions. The analyze method does not
+    apply brand scoring; score evaluates the measurements against the rubric.
     """
 
     criterion_id = "contrast"
@@ -61,6 +64,7 @@ class ContrastCriterion(CriterionBase):
         if not isinstance(data, CVInput):
             raise TypeError("data must be an AnalysisInput object.")
         intensity = get_intensity(data.image)
+        # Percentile spread reduces the effect of isolated bright or dark pixels.
         p5, p95 = np.percentile(intensity, [5, 95], method="linear")
         measurements = {
             "luminance_std": float(np.std(intensity, ddof=0)),
@@ -70,3 +74,30 @@ class ContrastCriterion(CriterionBase):
         return self._make_result(
             measurements,
         )
+
+    @staticmethod
+    def score(measurements: dict[str, Any], params: dict[str, Any]) -> RuleOutcome | str:
+        """Check contrast spread and clipping against the configured limits."""
+        bounds = (
+            ("luminance_std", ">=", "luminance_std_min"),
+            ("luminance_std", "<=", "luminance_std_max"),
+            ("p5_p95_range", ">=", "p5_p95_range_min"),
+            ("p5_p95_range", "<=", "p5_p95_range_max"),
+            ("near_black_fraction", "<=", "near_black_fraction_max"),
+            ("near_white_fraction", "<=", "near_white_fraction_max"),
+        )
+        limits = {}
+        for _, _, threshold in bounds:
+            limit = _as_number(params.get(threshold))
+            if limit is None:
+                return f"Missing or invalid threshold {threshold}."
+            limits[threshold] = limit
+        for measurement, _, _ in bounds:
+            if _as_number(measurements.get(measurement)) is None:
+                return f"Missing or invalid measurement {measurement}."
+
+        if limits["luminance_std_min"] > limits["luminance_std_max"]:
+            return "luminance_std_min must be less than or equal to luminance_std_max."
+        if limits["p5_p95_range_min"] > limits["p5_p95_range_max"]:
+            return "p5_p95_range_min must be less than or equal to p5_p95_range_max."
+        return _score_thresholds(measurements, limits, bounds)
