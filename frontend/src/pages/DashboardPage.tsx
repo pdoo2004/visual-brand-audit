@@ -26,7 +26,8 @@ function ResultsView({ jobId }: { jobId: string }) {
     <main className="mx-auto max-w-5xl p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Batch results</h1>
+          <p className="text-sm font-semibold tracking-tight text-ink">BrandLens</p>
+          <h1 className="mt-1 text-2xl font-semibold">Batch results</h1>
           <p className="mt-1 text-sm text-text-muted">Job {jobId.slice(0, 8)}</p>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">

@@ -35,9 +35,9 @@ const configurationFilesSchema = z.object({
   analyzer: z.enum(["pipeline", "placeholder"]),
 });
 
-const savedConfigurationSchema = z.object({ filename: z.string() });
-
 export type ConfigurationFiles = z.infer<typeof configurationFilesSchema>;
+
+const savedConfigurationSchema = z.object({ filename: z.string() });
 
 export function configurationOptionLabel(files: ConfigurationFiles, filename: string): string {
   const name = files.names[filename];
@@ -54,6 +54,23 @@ export function getConfiguration(filename: string | null, signal?: AbortSignal):
 }
 
 const hexColor = /^#[0-9a-fA-F]{6}$/;
+
+/** Suggested defaults; any comma-separated tone words are allowed. */
+export const RECOMMENDED_TONES = [
+  "authentic",
+  "aesthetic",
+  "carefree",
+  "bright",
+  "boho",
+  "natural",
+  "genuine",
+  "family",
+  "premium",
+  "minimalist",
+  "lifestyle",
+  "casual",
+  "candid",
+] as const;
 
 /** Detect mistakes without removing any unknown configuration fields. */
 export function validateConfiguration(config: BrandConfiguration): string[] {
@@ -119,6 +136,11 @@ export function validateConfiguration(config: BrandConfiguration): string[] {
       const tone = criterion.settings.target_tone;
       if (typeof tone !== "string" || !tone.trim()) {
         errors.push("Target tone cannot be blank.");
+      } else {
+        const parts = tone.split(",").map((part) => part.trim());
+        if (!parts.some(Boolean) || parts.some((part) => part === "")) {
+          errors.push("Target tone must list at least one word with no empty comma gaps.");
+        }
       }
     }
   }
@@ -171,6 +193,7 @@ export async function saveConfiguration(
   return writeConfiguration(config, filename);
 }
 
+/** Upload a downloaded JSON rubric into the server config catalog. */
 export async function uploadConfiguration(file: File): Promise<{ filename: string; name: string }> {
   const contents = await file.text();
   let configuration: unknown;

@@ -41,6 +41,7 @@ export interface UrlSubmission {
     url: string;
     rubricId: string;
     rubricFilename?: string;
+    rubric?: unknown;
     criterionIds: string[];
     maxPages: number;
 }
@@ -53,6 +54,7 @@ export function submitUrl(submission: UrlSubmission, options: CallOptions = {}):
             url: submission.url,
             rubric_id: submission.rubricId,
             rubric_filename: submission.rubricFilename,
+            rubric: submission.rubric,
             criterion_ids: submission.criterionIds,
             max_pages: submission.maxPages,
         },

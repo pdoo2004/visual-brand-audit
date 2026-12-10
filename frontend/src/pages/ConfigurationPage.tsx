@@ -5,15 +5,22 @@ import {
   configurationFilename,
   configurationOptionLabel,
   exportConfiguration,
-  saveConfiguration,
   redistributeCriterionWeights,
   getConfiguration,
   listConfigurations,
+  RECOMMENDED_TONES,
   uploadConfiguration,
   validateConfiguration,
   type BrandConfiguration,
   type ConfigurationFiles,
 } from "../lib/configuration";
+import {
+  getPersonalConfig,
+  isPersonalConfigId,
+  listPersonalConfigs,
+  savePersonalConfig,
+  type PersonalConfigRecord,
+} from "../lib/personalConfigs";
 
 const inputStyle = "rounded-control border border-line bg-surface px-3 py-2 text-sm";
 const numberInputStyle = `${inputStyle} appearance-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`;
@@ -21,41 +28,70 @@ const numberInputStyle = `${inputStyle} appearance-none [appearance:textfield] [
 function preventNumberStepping(event: KeyboardEvent<HTMLInputElement>) {
   if (event.key === "ArrowUp" || event.key === "ArrowDown") event.preventDefault();
 }
+/** Shown in the editor. Locked / internal fields stay in JSON but are not editable here. */
+const HIDDEN_PARAM_KEYS = new Set([
+  "threshold_status",
+  "fit_score_min",
+  "fit_score_max",
+  "score_mapping",
+  "random_seed",
+  "intentional_motion_policy",
+]);
+
+const fieldLabels: Readonly<Partial<Record<string, string>>> = {
+  near_black_max: "Count as too dark below",
+  near_white_min: "Count as too bright above",
+  mean_luminance_min: "Minimum average brightness",
+  mean_luminance_max: "Maximum average brightness",
+  near_black_fraction_max: "Max share of very dark pixels",
+  near_white_fraction_max: "Max share of very bright pixels",
+  luminance_std_min: "Minimum contrast (spread)",
+  luminance_std_max: "Maximum contrast (spread)",
+  p5_p95_range_min: "Minimum light-to-dark range",
+  p5_p95_range_max: "Maximum light-to-dark range",
+  n_clusters: "Colors sampled from each photo",
+  palette_distance_max: "Max distance from brand palette",
+  edge_margin_fraction: "Edge “touching” zone",
+  center_distance_max: "How centered the subject can be",
+  nearest_thirds_distance_max: "How close to a rule-of-thirds point",
+  edge_margin_min: "Minimum margin from the frame edge",
+  min_region_pixels: "Minimum subject size to measure",
+  subject_laplacian_variance_min: "Minimum subject sharpness",
+  detail_emphasis_index_min: "How much sharper the subject vs background",
+  target_tone: "Target tone words",
+};
+
 const parameterDescriptions: Readonly<Partial<Record<string, string>>> = {
-  near_black_max: "Highest luminance (0–255) counted as near-black.",
-  near_white_min: "Lowest luminance (0–255) counted as near-white.",
-  mean_luminance_min: "Minimum acceptable average image luminance (0–255).",
-  mean_luminance_max: "Maximum acceptable average image luminance (0–255).",
-  near_black_fraction_max: "Maximum share of pixels that can be near-black.",
-  near_white_fraction_max: "Maximum share of pixels that can be near-white.",
-  luminance_std_min: "Minimum acceptable spread of pixel luminance, measured as standard deviation.",
-  luminance_std_max: "Maximum acceptable spread of pixel luminance, measured as standard deviation.",
-  p5_p95_range_min: "Minimum gap between the 5th and 95th luminance percentiles.",
-  p5_p95_range_max: "Maximum gap between the 5th and 95th luminance percentiles.",
-  n_clusters: "Number of color clusters requested when extracting dominant colors.",
-  random_seed: "Seed that makes pixel sampling and color clustering repeatable.",
-  palette_distance_max: "Maximum average color difference from the nearest brand colors (ΔE76).",
-  edge_margin_fraction: "Distance from a frame edge within which the subject counts as touching it.",
-  center_distance_max: "Maximum normalized distance from the subject center to the image center.",
-  nearest_thirds_distance_max: "Maximum normalized distance from the subject center to the nearest rule-of-thirds intersection.",
-  edge_margin_min: "Minimum required gap between the subject and the closest frame edge.",
-  min_region_pixels: "Minimum number of pixels a region needs for a sharpness measurement.",
-  subject_laplacian_variance_min: "Minimum subject sharpness, measured by variance of the Laplacian.",
-  detail_emphasis_index_min: "Minimum normalized difference between subject and background sharpness.",
-  intentional_motion_policy: "Determines how intentional motion blur affects the sharpness result.",
-  target_tone: "Brand tone and visual qualities the model should look for in the image.",
-  fit_score_min: "Lowest tone fit rating, mapped to 0.",
-  fit_score_max: "Highest tone fit rating, mapped to 100.",
-  score_mapping: "Rule for converting the tone fit rating to a score out of 100.",
+  near_black_max: "Pixels darker than this (0–255) count as crushed blacks.",
+  near_white_min: "Pixels brighter than this (0–255) count as blown highlights.",
+  mean_luminance_min: "Raise this to fail dim / underexposed photos.",
+  mean_luminance_max: "Lower this to fail overly bright / washed-out photos.",
+  near_black_fraction_max: "Share of the image allowed to be nearly black (0–1).",
+  near_white_fraction_max: "Share of the image allowed to be nearly white (0–1).",
+  luminance_std_min: "Raise this to fail flat, foggy, low-contrast photos.",
+  luminance_std_max: "Lower this to fail harsh, high-contrast photos.",
+  p5_p95_range_min: "Raise this to require a wider jump from dark to bright areas.",
+  p5_p95_range_max: "Lower this to reject extreme light/dark swings.",
+  n_clusters: "How many dominant colors to pull from each photo (not your brand swatches). More = finer breakdown.",
+  palette_distance_max: "How far a photo color may sit from the nearest brand swatch and still pass. Lower = stricter.",
+  edge_margin_fraction: "How close to the border counts as “touching the edge” (0–1 of frame size).",
+  center_distance_max: "Lower = subject must sit nearer the middle of the frame.",
+  nearest_thirds_distance_max: "Lower = subject must sit nearer a rule-of-thirds intersection.",
+  edge_margin_min: "Lower values allow tighter crops; higher values require more breathing room.",
+  min_region_pixels: "Ignore tiny detected regions smaller than this many pixels.",
+  subject_laplacian_variance_min: "Raise this to require a sharper subject.",
+  detail_emphasis_index_min: "Raise this so the subject must stand out more than the background.",
+  target_tone: `Any comma-separated tone words. Suggestions: ${RECOMMENDED_TONES.join(", ")}.`,
 };
 
 function fieldName(value: string): string {
-  return value.replaceAll("_", " ");
+  return fieldLabels[value] ?? value.replaceAll("_", " ");
 }
 
 export default function ConfigurationPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [files, setFiles] = useState<ConfigurationFiles | null>(null);
+  const [personal, setPersonal] = useState<PersonalConfigRecord[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const source = searchParams.get("configuration");
   const [editing, setEditing] = useState(false);
@@ -64,13 +100,26 @@ export default function ConfigurationPage() {
   const [loadingError, setLoadingError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const noticeDialog = useRef<HTMLDialogElement>(null);
-  const uploadInput = useRef<HTMLInputElement>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string> | null>(null);
-  const [filename, setFilename] = useState("custom");
+  const [filename, setFilename] = useState("my-brand");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const uploadInput = useRef<HTMLInputElement>(null);
   const writing = saving || uploading;
   const draft = editing ? editDraft : original;
+
+  function refreshPersonal() {
+    setPersonal(listPersonalConfigs());
+  }
+
+  function refreshCatalog() {
+    const controller = new AbortController();
+    listConfigurations(controller.signal).then((catalog) => {
+      setFiles(catalog);
+    }).catch((error: unknown) => {
+      setFileError(error instanceof Error ? error.message : "Failed to list configuration files.");
+    });
+  }
 
   useEffect(() => {
     const dialog = noticeDialog.current;
@@ -78,6 +127,7 @@ export default function ConfigurationPage() {
   }, [notice]);
 
   useEffect(() => {
+    refreshPersonal();
     const controller = new AbortController();
     listConfigurations(controller.signal).then((catalog) => {
       if (!controller.signal.aborted) setFiles(catalog);
@@ -90,12 +140,28 @@ export default function ConfigurationPage() {
   }, []);
 
   useEffect(() => {
+    setLoadingError(null);
+    if (isPersonalConfigId(source)) {
+      const record = getPersonalConfig(source!);
+      if (!record) {
+        setLoadingError("That personal configuration was not found in this browser.");
+        setOriginal(null);
+        setDraft(null);
+        return;
+      }
+      setOriginal(structuredClone(record.configuration));
+      setDraft(structuredClone(record.configuration));
+      setSelectedIds(new Set(record.configuration.criteria.map((criterion) => criterion.criterion_id)));
+      setFilename(record.label);
+      return;
+    }
     const controller = new AbortController();
     getConfiguration(source, controller.signal).then((config) => {
       if (controller.signal.aborted) return;
       setOriginal(config);
       setDraft(config);
       setSelectedIds(new Set(config.criteria.map((criterion) => criterion.criterion_id)));
+      setFilename(config.name || "my-brand");
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) {
         setLoadingError(error instanceof Error ? error.message : "Failed to load configuration.");
@@ -188,21 +254,23 @@ export default function ConfigurationPage() {
     }
   }
 
-  function addSavedConfiguration(filename: string, name: string) {
-    setFiles((current) => current && ({
-      ...current,
-      files: [...new Set([...current.files, filename])].sort(),
-      names: { ...current.names, [filename]: name },
-    }));
-  }
-
-  async function saveToConfig() {
+  function saveToPersonal(overwrite: boolean) {
     if (!editing || !exportDraft || errors.length > 0 || writing) return;
+    const existingId = overwrite && isPersonalConfigId(source) ? source : null;
     setSaving(true);
     try {
-      const saved = await saveConfiguration(exportDraft, filename);
-      addSavedConfiguration(saved, exportDraft.name);
-      setNotice(`Saved as config/${saved}. Select it from the Configuration file dropdown on the analysis page.`);
+      const record = savePersonalConfig(exportDraft, filename || exportDraft.name, existingId);
+      refreshPersonal();
+      setOriginal(structuredClone(exportDraft));
+      setDraft(structuredClone(exportDraft));
+      setFilename(record.label);
+      setEditing(false);
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        next.set("configuration", record.id);
+        return next;
+      }, { replace: true });
+      setNotice(`Saved to "${record.label}".`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Save failed.");
     } finally {
@@ -222,13 +290,13 @@ export default function ConfigurationPage() {
       for (const file of selectedFiles) {
         try {
           const saved = await uploadConfiguration(file);
-          addSavedConfiguration(saved.filename, saved.name);
           results.push(`${file.name} added as ${saved.filename}.`);
         } catch (error) {
           const message = error instanceof Error ? error.message : "Upload failed.";
           results.push(`${file.name} could not be added. ${message}`);
         }
       }
+      refreshCatalog();
       setNotice(results.join("\n\n"));
     } finally {
       setUploading(false);
@@ -240,7 +308,8 @@ export default function ConfigurationPage() {
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link to={{ pathname: "/", search: searchParams.toString() }} className="text-sm underline">← Back to analysis</Link>
-          <h1 className="mt-3 text-2xl font-semibold">Brand standards configuration</h1>
+          <p className="mt-3 text-2xl font-semibold tracking-tight">BrandLens</p>
+          <h1 className="text-lg font-medium text-text-muted">Brand standards configuration</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           {editing && <>
@@ -252,26 +321,50 @@ export default function ConfigurationPage() {
               setNotice(null);
             }}>Reset changes</Button>
             <Button disabled={!exportDraft || errors.length > 0 || writing} onClick={download}>Download JSON</Button>
+            <Button
+              disabled={!exportDraft || errors.length > 0 || writing}
+              onClick={() => saveToPersonal(true)}
+            >
+              {saving ? "Saving…" : isPersonalConfigId(source) ? "Save" : "Save to this browser"}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!exportDraft || errors.length > 0 || writing}
+              onClick={() => saveToPersonal(false)}
+            >
+              Save as new personal copy
+            </Button>
           </>}
           <input ref={uploadInput} type="file" accept=".json,application/json" multiple hidden
             onChange={(event) => void uploadFiles(event)} />
           <Button variant="secondary" disabled={!files || writing} onClick={() => uploadInput.current?.click()}>
             {uploading ? "Uploading…" : "Upload JSON"}
           </Button>
-          {editing && <Button disabled={!exportDraft || errors.length > 0 || writing} onClick={() => void saveToConfig()}>
-            {saving ? "Saving…" : "Save to config folder"}
-          </Button>}
         </div>
       </div>
 
       <Card className="mb-5 flex flex-wrap items-end gap-4">
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium">
-          {editing ? "Base configuration file" : "Configuration file"}
+          {editing ? "Base configuration" : "Configuration"}
           <select className={inputStyle} value={source ?? files?.active ?? ""}
-            disabled={!files || writing} onChange={(event) => selectFile(event.target.value)}>
-            {files ? [files.active, ...files.files.filter((file) => file !== files.active)].map((file) => (
-              <option key={file} value={file}>{configurationOptionLabel(files, file)}{file === files.active ? " (active)" : ""}</option>
-            )) : <option value="">Active configuration</option>}
+            disabled={(!files && personal.length === 0) || writing} onChange={(event) => selectFile(event.target.value)}>
+            {personal.length > 0 && (
+              <optgroup label="Personal (this browser only)">
+                {personal.map((item) => (
+                  <option key={item.id} value={item.id}>{item.label}</option>
+                ))}
+              </optgroup>
+            )}
+            {files && (
+              <optgroup label="Shared on this server">
+                {[files.active, ...files.files.filter((file) => file !== files.active)].map((file) => (
+                  <option key={file} value={file}>
+                    {configurationOptionLabel(files, file)}{file === files.active ? " (default)" : ""}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {!files && personal.length === 0 && <option value="">Loading…</option>}
           </select>
         </label>
         <Button variant="secondary" role="switch" aria-label="Edit configuration"
@@ -285,16 +378,18 @@ export default function ConfigurationPage() {
       {draft && (
         <fieldset aria-label="Brand configuration" disabled={!editing || writing} className="min-w-0 flex flex-col gap-5">
           {editing && <Card className="flex flex-col gap-4">
-            <h2 className="text-lg font-semibold">File settings</h2>
-            <label className="flex flex-col gap-1 text-sm font-medium">Configuration filename label
+            <h2 className="text-lg font-semibold">Save options</h2>
+            <p className="text-sm text-text-muted">
+              Saves stay in <strong>this browser only</strong> — other people on the demo site do not see them.
+              Editing a shared template and saving creates your own personal copy.
+            </p>
+            <label className="flex flex-col gap-1 text-sm font-medium">Personal label
               <input className={inputStyle} value={filename} onChange={(event) => setFilename(event.target.value)}
                 placeholder="my-brand" />
             </label>
-            <p className="text-xs text-text-muted">Saving and uploading create new files. Server writes require <code>BRANDLENS_ENABLE_CONFIG_SAVE=1</code>.</p>
           </Card>}
           <Card className="flex flex-col gap-4">
             <h2 className="text-lg font-semibold">General settings</h2>
-            <p className="text-sm text-text-muted">{draft.rubric_id} · Schema {draft.schema_version}</p>
             <label className="flex flex-col gap-1 text-sm font-medium">
               Rubric name
               <span className="text-xs font-normal text-text-muted">Display name for this set of brand criteria.</span>
@@ -314,18 +409,87 @@ export default function ConfigurationPage() {
 
           <Card className="flex flex-col gap-3">
             <h2 className="text-lg font-semibold">Brand palette</h2>
-            <p className="text-xs text-text-muted">Reference colors in #RRGGBB format used to score palette fit.</p>
+            <p className="text-xs text-text-muted">
+              Your brand colors (swatch + hex are the same value). Palette fit compares photo colors to these.
+              The numbers under Color palette fit (sample count and distance) are scoring settings, not extra colors.
+            </p>
             <div className="flex flex-col gap-2">
-              {draft.brand_palette.map((color, index) => (
-                <div className="flex flex-wrap items-center gap-2" key={index}>
-                  <span className="h-9 w-9 rounded border border-line" style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(color) ? color : "transparent" }} />
-                  <label className="sr-only" htmlFor={`palette-${index}`}>Brand color {index + 1}</label>
-                  <input id={`palette-${index}`} className={inputStyle} value={color} onChange={(event) => setDraft((current) => current && ({ ...current, brand_palette: current.brand_palette.map((c, i) => i === index ? event.target.value : c) }))} />
-                  {editing && <Button variant="secondary" disabled={draft.brand_palette.length === 1} onClick={() => setDraft((current) => current && ({ ...current, brand_palette: current.brand_palette.filter((_, i) => i !== index) }))}>Remove</Button>}
-                </div>
-              ))}
+              {draft.brand_palette.map((color, index) => {
+                const validHex = /^#[0-9a-fA-F]{6}$/.test(color);
+                const pickerValue = validHex ? color.toLowerCase() : "#ffffff";
+                return (
+                  <div className="flex flex-wrap items-center gap-2" key={index}>
+                    <label className="relative h-9 w-9 shrink-0 cursor-pointer overflow-hidden rounded border border-line" title="Pick a color">
+                      <span className="sr-only">Pick brand color {index + 1}</span>
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                        style={{ backgroundColor: validHex ? color : "#ffffff" }}
+                      />
+                      <input
+                        type="color"
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                        value={pickerValue}
+                        disabled={!editing || saving}
+                        onChange={(event) => {
+                          const next = event.target.value.toUpperCase();
+                          setDraft((current) => current && ({
+                            ...current,
+                            brand_palette: current.brand_palette.map((c, i) => (i === index ? next : c)),
+                          }));
+                        }}
+                      />
+                    </label>
+                    <label className="sr-only" htmlFor={`palette-${index}`}>Brand color {index + 1} hex</label>
+                    <input
+                      id={`palette-${index}`}
+                      className={`${inputStyle} font-mono uppercase`}
+                      value={color}
+                      spellCheck={false}
+                      onChange={(event) => setDraft((current) => current && ({
+                        ...current,
+                        brand_palette: current.brand_palette.map((c, i) => (i === index ? event.target.value : c)),
+                      }))}
+                      onBlur={(event) => {
+                        const raw = event.target.value.trim();
+                        const normalized = raw.startsWith("#") ? raw : `#${raw}`;
+                        if (/^#[0-9a-fA-F]{6}$/.test(normalized)) {
+                          setDraft((current) => current && ({
+                            ...current,
+                            brand_palette: current.brand_palette.map((c, i) => (i === index ? normalized.toUpperCase() : c)),
+                          }));
+                        }
+                      }}
+                    />
+                    {editing && (
+                      <Button
+                        variant="secondary"
+                        disabled={draft.brand_palette.length === 1}
+                        onClick={() => setDraft((current) => current && ({
+                          ...current,
+                          brand_palette: current.brand_palette.filter((_, i) => i !== index),
+                        }))}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            {editing && <div><Button variant="secondary" onClick={() => setDraft((current) => current && ({ ...current, brand_palette: [...current.brand_palette, "#000000"] }))}>Add color</Button></div>}
+            {editing && (
+              <div>
+                <Button
+                  variant="secondary"
+                  onClick={() => setDraft((current) => current && ({
+                    ...current,
+                    brand_palette: [...current.brand_palette, "#FFFFFF"],
+                  }))}
+                >
+                  Add color
+                </Button>
+              </div>
+            )}
           </Card>
 
           <section className="flex flex-col gap-3" aria-label="Criteria">
@@ -363,15 +527,28 @@ export default function ConfigurationPage() {
                     )}
                   </div>
                   <details>
-                    <summary className="cursor-pointer font-semibold">{criterion.name} <span className="ml-2 text-xs font-normal text-text-muted">({criterion.method.toUpperCase()})</span></summary>
+                    <summary className="cursor-pointer font-semibold">
+                      {criterion.name}{" "}
+                      <span className="ml-2 text-xs font-normal text-text-muted">
+                        ({criterion.method === "cv" ? "measured" : "AI judged"})
+                      </span>
+                    </summary>
                     <div className="mt-3 flex flex-col gap-4">
                       <p className="text-sm text-text-muted">{criterion.definition}</p>
-                      <p className="text-xs text-text-muted">Criterion ID: {criterion.criterion_id}</p>
+                      {criterion.criterion_id === "color_palette_fit" && (
+                        <p className="text-xs text-text-muted">
+                          Brand colors live in Brand palette above. Below: how many colors to sample from the photo, and how close those samples must be to a brand swatch.
+                        </p>
+                      )}
                       {(["settings", "params"] as const).map((section) => (
                         <div key={section} className="flex flex-col gap-2">
-                          <h3 className="font-medium capitalize">{section === "settings" ? "Analysis settings" : "Scoring parameters"}</h3>
+                          <h3 className="font-medium capitalize">
+                            {section === "settings" ? "What to measure" : "Pass / fail thresholds"}
+                          </h3>
                           <div className="grid gap-3 sm:grid-cols-2">
-                            {Object.entries(criterion[section]).filter(([key]) => key !== "threshold_status").map(([key, value]) => (
+                            {Object.entries(criterion[section])
+                              .filter(([key]) => !HIDDEN_PARAM_KEYS.has(key))
+                              .map(([key, value]) => (
                               <label key={key} className="flex flex-col gap-1 text-sm">
                                 <span className="capitalize">{fieldName(key)}</span>
                                 {parameterDescriptions[key] && (
@@ -398,9 +575,13 @@ export default function ConfigurationPage() {
                               </label>
                             ))}
                           </div>
+                          {section === "params" && criterion.method === "vlm" && (
+                            <p className="text-xs text-text-muted">
+                              Tone fit is fixed at 1–5 by the model. Customize freely with target tone words and criterion weight.
+                            </p>
+                          )}
                         </div>
                       ))}
-                      <p className="text-xs text-text-muted">Required measurements: {criterion.required_measurements.join(", ")}</p>
                     </div>
                   </details>
                 </Card>
@@ -419,8 +600,8 @@ export default function ConfigurationPage() {
       )}
       <dialog ref={noticeDialog} onClose={() => setNotice(null)}
         aria-label="Configuration status" aria-describedby="configuration-notice"
-        className="m-auto max-h-[calc(100%_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-lg border border-line bg-surface p-5 text-ink shadow-lg backdrop:bg-black/50">
-        <p id="configuration-notice" className="whitespace-pre-wrap break-words text-sm">{notice}</p>
+        className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-lg border border-line bg-surface p-5 text-ink shadow-lg backdrop:bg-black/50">
+        <p id="configuration-notice" className="break-words text-sm">{notice}</p>
         <form method="dialog" className="mt-4 flex justify-end">
           <Button type="submit">OK</Button>
         </form>

@@ -151,12 +151,20 @@ def resolve_criteria(
 def resolve_job_analysis(request: Request, options: AnalysisOptions):
     rubric_path: Path = request.app.state.rubric_path
     analyzer = getattr(request.app.state, "analyzer", None)
-    if options.rubric_filename is None:
+    document = options.rubric
+    if document is None and options.rubric_filename is not None:
+        document = read_catalog_configuration(rubric_path, options.rubric_filename)
+    if document is None:
         return resolve_criteria(rubric_path, options.rubric_id, options.criterion_ids), analyzer
 
-    document = read_catalog_configuration(rubric_path, options.rubric_filename)
     try:
         configuration = load_cv_config(document)
+        # Fail at submit time for bad VLM tones, not per-image during analysis.
+        from brandlens.pipeline import _check_vlm_entry
+
+        for entry in configuration[0].get("criteria", []):
+            if entry.get("method") == "vlm":
+                _check_vlm_entry(entry)
     except ConfigurationError as exc:
         raise HTTPException(
             status_code=422, detail=_error(ErrorCode.VALIDATION_ERROR, str(exc))
@@ -186,17 +194,43 @@ async def submit_upload(
         description="Criterion subset to evaluate (omit to use all rubric criteria)",
     ),
     rubric_filename: str | None = Form(default=None),
+    rubric_json: str | None = Form(
+        default=None,
+        description="Optional full rubric JSON for a personal/one-off configuration",
+    ),
 ) -> JobAccepted:
     db_path: Path = request.app.state.db_path
     upload_dir: Path = request.app.state.upload_dir
     processed_dir: Path = request.app.state.processed_dir
     limits = request.app.state.settings
 
+    rubric_document = None
+    if rubric_json is not None and rubric_json.strip():
+        if len(rubric_json.encode("utf-8")) > 100_000:
+            raise HTTPException(
+                status_code=413,
+                detail=_error(ErrorCode.VALIDATION_ERROR, "Configuration exceeds 100 KB."),
+            )
+        try:
+            parsed = json.loads(rubric_json)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(ErrorCode.VALIDATION_ERROR, f"Invalid rubric_json: {exc}"),
+            ) from exc
+        if not isinstance(parsed, dict):
+            raise HTTPException(
+                status_code=422,
+                detail=_error(ErrorCode.VALIDATION_ERROR, "rubric_json must be a JSON object."),
+            )
+        rubric_document = parsed
+
     # Validate non-file form fields with the existing Pydantic schema.
     try:
         opts = UploadRequest(
             rubric_id=rubric_id,
             rubric_filename=rubric_filename,
+            rubric=rubric_document,
             criterion_ids=criterion_ids or None,
         )
     except ValidationError as exc:

@@ -14,6 +14,8 @@ class AnalysisOptions(BaseSchema):
 
     rubric_id: Slug
     rubric_filename: str | None = Field(default=None, min_length=1, max_length=255)
+    # Personal / one-off rubric JSON (e.g. from the browser). Wins over rubric_filename.
+    rubric: dict | None = None
     # Omitted = evaluate every criterion in the rubric. If given, it must be non-empty.
     criterion_ids: list[Slug] | None = Field(default=None, min_length=1)
 
