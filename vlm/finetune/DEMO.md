@@ -107,7 +107,7 @@ Do **not** pull huge Apptainer images on the login node — use `interact` / CPU
 ## Known demo caveats
 
 - Framing / sharpness need a subject detector (`BRANDLENS_SUBJECT_DETECTOR=1`, default). First run may download RT-DETR weights.
-- Serve job walltime is finite (`serve_merged.slurm` ~1h); start early, extend `--time` if needed.
+- Serve job walltime is finite (`serve_merged.slurm` ~1h). For multi-day Azure grading, use `serve_merged_grading.slurm` (~5 days) and the Cloudflare steps in `BrandLens_Azure_Deployment_Guide.md` §10.
 - PowerShell: use `curl.exe`, not `curl` (alias for Invoke-WebRequest).
 
 ## Team one-liner

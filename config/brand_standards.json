@@ -3,7 +3,7 @@
     "rubric_id": "default-v1-draft",
     "name": "Demo Brand Standards",
     "flag_threshold": 60,
-    "brand_palette": ["#004977", "#D03027", "#FFFFFF"],
+    "brand_palette": ["#1F2937", "#6B7280", "#FFFFFF"],
     "criteria": [
         {
             "name": "Exposure and brightness",

@@ -24,9 +24,36 @@ todos
 
 # Environment / secrets
 .env
+.env.*
+!.env.example
+*.pem
+*.ppk
+**/azure_tunnel
+**/azure_tunnel.pub
+
+# Local tooling / agent scratch (not part of the product)
+.tools/
+scripts/wire_azure*.sh
+scripts/start_arc_*.sh
+scripts/diag_azure*.sh
+scripts/verify_no_laptop.sh
+scripts/fix_azure*.sh
+
+# Local VLM scratch — CapOne / blind images, archives, one-off bakeoff scripts
+vlm/demo_sets/
+vlm/finetune/_archive*/
+vlm/finetune/images_capone*/
+vlm/finetune/review_sets/
+vlm/finetune/SHARE.md
+vlm/finetune/hf_judge_client.py
+vlm/finetune/manifest_pexels229_capone_free.jsonl
+vlm/samples/capone_ads/
+vlm/samples/capone_ads_try/
+vlm/results/
 
 # Runtime data (database, uploads)
 data/
 demo.db
 demo.db-shm
 demo.db-wal
+frontend/dist/

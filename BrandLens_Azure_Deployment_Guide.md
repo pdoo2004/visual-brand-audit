@@ -379,10 +379,85 @@ sudo docker compose -f docker-compose.https.yml up -d --no-build
 
 The services use Docker's `unless-stopped` restart policy. Docker is enabled to start with the VM. The VM itself must remain running for the website to be available.
 
-## 10. Data, VLM, and handover notes
+## 10. Connect Azure BrandLens to the ARC fine-tuned VLM
 
-- **VLM:** The current Compose configuration uses an unavailable placeholder endpoint. Connecting Krishna's ARC service requires an accessible model endpoint, the appropriate model settings, and any required networking or authorization. Verify the complete integration separately.
-- **Configuration editor:** The current setup mounts `./config` read-only and does not enable server-side configuration saving. Test the viewer, editing, and download features as needed.
+By default Compose points tone assessment at an unavailable placeholder (`http://127.0.0.1:9/v1`). ARC GPU nodes are not public, so Azure cannot call them directly. For the grading window, expose vLLM with a reverse tunnel and retarget the API env vars.
+
+```text
+Graders → https://brandlens-vt-demo….azure… (UI + API on the VM)
+                ↓  BRANDLENS_MODEL_BASE_URL
+         Cloudflare quick tunnel (HTTPS)
+                ↓
+         ARC A100 job: vLLM serving gemma4-12b-b1-merged :8000
+```
+
+### 10.1 Start a multi-day serve on ARC
+
+```bash
+ssh krishna2026@tinkercliffs1.arc.vt.edu
+cd /scratch/krishna2026/vlm/finetune
+sbatch scripts/serve_merged_grading.slurm   # 5-day walltime; or use serve_merged.slurm for short demos
+squeue -u $USER
+# wait until logs show serve_ok; note NODE (e.g. tc-dgx003)
+tail -f logs/brandlens-serve12b-grade-<JOBID>.out
+```
+
+### 10.2 Publish vLLM with Cloudflare (from a machine that can SSH to ARC)
+
+Keep both processes up for the whole grading window (laptop sleep kills the tunnel).
+
+```powershell
+# Terminal A — SSH forward ARC node :8000 to local :8000
+ssh -L 8000:<NODE>:8000 krishna2026@tinkercliffs1.arc.vt.edu
+
+# Terminal B — public HTTPS in front of local :8000
+cloudflared tunnel --url http://127.0.0.1:8000
+```
+
+Copy the `https://….trycloudflare.com` URL. Smoke:
+
+```powershell
+curl.exe https://….trycloudflare.com/v1/models
+```
+
+Expect the merged model id under `/scratch/.../gemma4-12b-b1-merged`.
+
+For a longer-lived hostname, use a named Cloudflare tunnel instead of a quick tunnel (quick tunnels change URL on every restart).
+
+### 10.3 Point the Azure API at the tunnel
+
+On the Azure VM, edit `docker-compose.https.yml` (or the Compose file you deploy with) so the `api` service uses:
+
+```yaml
+BRANDLENS_MODEL_BASE_URL: "https://YOUR-SUBDOMAIN.trycloudflare.com/v1"
+BRANDLENS_MODEL_NAME: "/scratch/krishna2026/vlm/finetune/outputs/gemma4-12b-b1-merged"
+BRANDLENS_MODEL_TIMEOUT_S: "180"
+BRANDLENS_MODEL_MAX_RETRIES: "1"
+BRANDLENS_ANALYZER: "pipeline"
+```
+
+Use the exact `id` from `/v1/models`. Then recreate the API container:
+
+```bash
+sudo docker compose -f docker-compose.https.yml up -d --force-recreate api
+sudo docker compose -f docker-compose.https.yml logs --tail=40 api
+```
+
+Upload a photo with **Tone and approachability** enabled. If the tunnel or Slurm job dies, tone falls back to needs-review while CV scores still return.
+
+### 10.4 Tear down
+
+```bash
+# ARC
+scancel <JOBID>
+# stop cloudflared + SSH forward on the tunnel host
+# Azure: restore placeholder MODEL_* if you want tone off again
+```
+
+## 11. Data, VLM, and handover notes
+
+- **VLM:** Placeholder is the safe default. Section 10 is the tested pattern for wiring ARC for a live grading window.
+- **Configuration editor:** The current setup mounts `./config` read-only and does not enable server-side configuration saving. Browser-only personal configs and Download / Upload JSON still work. Test the viewer, editing, and download features as needed.
 - **Data:** Database files, uploads, processed files, and the model cache are under the VM's `./data` directory. Caddy's certificates are stored in Docker volumes. Back up anything needed before deleting the VM or its disk.
 - **Security:** HTTPS encrypts traffic in transit; it does not add application authentication. The demo is publicly accessible, so use non-sensitive test images and keep private keys and secrets out of Git.
 - **GitHub handover:** The Azure-specific files in this workflow were created on the VM. Record the deployed commit and add a tested, reusable deployment configuration and instructions to the repository for future teams. Make the VLM address configurable before presenting it as a VLM-enabled deployment.

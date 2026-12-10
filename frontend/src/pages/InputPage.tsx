@@ -5,19 +5,33 @@ import FileDropzone from "../components/FileDropzone";
 import { Button, Card, Checkbox } from "../components/ui";
 import { METHOD_GROUPS } from "../config/criteria";
 import { configurationOptionLabel, getConfiguration, listConfigurations, type BrandConfiguration, type ConfigurationFiles } from "../lib/configuration";
+import {
+  getPersonalConfig,
+  isPersonalConfigId,
+  listPersonalConfigs,
+  type PersonalConfigRecord,
+} from "../lib/personalConfigs";
+import {
+  clearPendingInputDraft,
+  getPendingInputDraft,
+  setPendingInputDraft,
+} from "../lib/pendingInputDraft";
 import { capFiles, checkFiles, mergeFiles, validateForm, type FileProblem, type FormErrors } from "../lib/validation";
 
 export default function InputPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [catalog, setCatalog] = useState<ConfigurationFiles | null>(null);
+  const [personal, setPersonal] = useState<PersonalConfigRecord[]>([]);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const rubricFile = searchParams.get("configuration");
   const [rubric, setRubric] = useState<BrandConfiguration | null>(null);
   const [rubricError, setRubricError] = useState<string | null>(null);
   const selectedFile = rubricFile ?? catalog?.active;
+  const restored = getPendingInputDraft();
 
   useEffect(() => {
+    setPersonal(listPersonalConfigs());
     const controller = new AbortController();
     listConfigurations(controller.signal).then((files) => {
       if (!controller.signal.aborted) setCatalog(files);
@@ -28,6 +42,17 @@ export default function InputPage() {
   }, []);
 
   useEffect(() => {
+    setRubric(null);
+    setRubricError(null);
+    if (isPersonalConfigId(rubricFile)) {
+      const record = getPersonalConfig(rubricFile!);
+      if (!record) {
+        setRubricError("That personal configuration was not found in this browser.");
+        return;
+      }
+      setRubric(structuredClone(record.configuration));
+      return;
+    }
     const controller = new AbortController();
     getConfiguration(rubricFile, controller.signal).then((configuration) => {
       if (!controller.signal.aborted) setRubric(configuration);
@@ -37,16 +62,30 @@ export default function InputPage() {
     return () => controller.abort();
   }, [rubricFile]);
 
-  const [files, setFiles] = useState<File[]>([]);
-  const [inputMode, setInputMode] = useState<"upload" | "url">("upload");
-  const [websiteUrl, setWebsiteUrl] = useState("");
-  const [maxPages, setMaxPages] = useState(3);
+  const [files, setFiles] = useState<File[]>(() => restored?.files ?? []);
+  const [inputMode, setInputMode] = useState<"upload" | "url">(() => restored?.inputMode ?? "upload");
+  const [websiteUrl, setWebsiteUrl] = useState(() => restored?.websiteUrl ?? "");
+  const [maxPages, setMaxPages] = useState(() => restored?.maxPages ?? 3);
   const [urlError, setUrlError] = useState<string | null>(null);
-  const [rejected, setRejected] = useState<FileProblem[]>([]);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [rejected, setRejected] = useState<FileProblem[]>(() => restored?.rejected ?? []);
+  const [selected, setSelected] = useState<Set<string>>(
+    () => new Set(restored?.selectedCriterionIds ?? []),
+  );
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // Keep uploads / form choices when the user opens View / edit configuration and comes back.
+  useEffect(() => {
+    setPendingInputDraft({
+      files,
+      rejected,
+      selectedCriterionIds: [...selected],
+      inputMode,
+      websiteUrl,
+      maxPages,
+    });
+  }, [files, rejected, selected, inputMode, websiteUrl, maxPages]);
 
   function addFiles(incoming: File[]) {
     const { accepted, rejected: bad } = checkFiles(incoming);
@@ -87,7 +126,11 @@ export default function InputPage() {
 
     if (!rubric) return;
     const criterionIds = rubric.criteria.filter((c) => selected.has(c.criterion_id)).map((c) => c.criterion_id);
-    const rubricFilename = selectedFile && catalog?.files.includes(selectedFile) ? selectedFile : undefined;
+    const usingPersonal = isPersonalConfigId(selectedFile);
+    const rubricFilename = !usingPersonal && selectedFile && catalog?.files.includes(selectedFile)
+      ? selectedFile
+      : undefined;
+    const personalRubric = usingPersonal ? rubric : undefined;
 
     if (criterionIds.length === 0) {
       setErrors({ criteria: "Select at least one criterion." });
@@ -117,12 +160,20 @@ export default function InputPage() {
             url: websiteUrl.trim(),
             rubricId: rubric.rubric_id,
             rubricFilename,
+            rubric: personalRubric,
             criterionIds,
             maxPages,
           })
-        : await submitUpload({ files, rubricId: rubric.rubric_id, rubricFilename, criterionIds });
-            // Files the server refused (wrong type, too large) travel with the navigation so the
+        : await submitUpload({
+            files,
+            rubricId: rubric.rubric_id,
+            rubricFilename,
+            rubric: personalRubric,
+            criterionIds,
+          });
+      // Files the server refused (wrong type, too large) travel with the navigation so the
       // progress page can tell the user which ones were skipped.
+      clearPendingInputDraft();
       navigate(`/jobs/${job.job_id}`, { state: job.rejected.length > 0 ? { rejected: job.rejected } : undefined });
     } catch (err) {
       setSubmitError(errorMessage(err));
@@ -132,6 +183,10 @@ export default function InputPage() {
 
   return (
     <main className="mx-auto max-w-4xl p-6">
+      <header className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">BrandLens</h1>
+        <p className="mt-1 text-sm text-text-muted">Visual brand audit for photographs</p>
+      </header>
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <Card className="flex flex-col gap-4">
           <h2 className="text-lg font-semibold">1. Add photographs</h2>
@@ -220,18 +275,32 @@ export default function InputPage() {
         <Card className="flex flex-col gap-4">
           <h2 className="text-lg font-semibold">2. Select brand standards</h2>
           <div className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center">
-            <label htmlFor="configuration-file" className="font-medium text-text-muted">Configuration file</label>
+            <label htmlFor="configuration-file" className="font-medium text-text-muted">Configuration</label>
             <div className="flex min-w-0 items-center gap-3">
               <select
                 id="configuration-file"
                 value={selectedFile ?? ""}
-                disabled={submitting || !catalog}
+                disabled={submitting || (!catalog && personal.length === 0)}
                 onChange={(event) => changeRubric(event.target.value)}
                 className="min-w-0 max-w-sm flex-1 truncate rounded-control border border-line bg-surface px-3 py-2"
               >
-                {catalog ? [catalog.active, ...catalog.files.filter((file) => file !== catalog.active)].map((file) => (
-                  <option key={file} value={file}>{configurationOptionLabel(catalog, file)}</option>
-                )) : <option value="">{rubric?.name ?? "Loading configuration files…"}</option>}
+                {personal.length > 0 && (
+                  <optgroup label="Personal (this browser only)">
+                    {personal.map((item) => (
+                      <option key={item.id} value={item.id}>{item.label}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {catalog && (
+                  <optgroup label="Shared on this server">
+                    {[catalog.active, ...catalog.files.filter((file) => file !== catalog.active)].map((file) => (
+                      <option key={file} value={file}>{configurationOptionLabel(catalog, file)}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {!catalog && personal.length === 0 && (
+                  <option value="">{rubric?.name ?? "Loading configuration…"}</option>
+                )}
               </select>
               <Link to={{ pathname: "/configuration", search: searchParams.toString() }}
                 className="shrink-0 text-sm font-medium underline">

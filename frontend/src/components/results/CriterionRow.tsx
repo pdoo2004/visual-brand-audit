@@ -4,18 +4,43 @@ import { SourceTag, StatusBadge } from "../ui";
 import { criterionName, criterionStatus, formatScore } from "../../lib/results";
 
 const measurementLabels: Record<string, string> = {
-  mean_luminance: "Mean Luminance",
-  luminance_std: "Luminance Standard Deviation",
-  p5_p95_range: "5th–95th Percentile Luminance Range",
-  near_black_fraction: "Near Black Fraction",
-  near_white_fraction: "Near White Fraction",
-  palette_distance: "Palette Distance",
-  center_offset: "Center Offset",
-  thirds_offset: "Rule of Thirds Offset",
-  edge_margin_min: "Minimum Edge Margin",
-  subject_sharpness: "Subject Sharpness",
-  sharpness_ratio: "Sharpness Ratio",
+  mean_luminance: "Average brightness",
+  luminance_std: "Contrast (brightness spread)",
+  p5_p95_range: "Light-to-dark range",
+  near_black_fraction: "Very dark area",
+  near_white_fraction: "Very bright area",
+  palette_distance: "Distance from brand colors",
+  center_offset: "Distance from center",
+  center_distance: "Distance from center",
+  thirds_offset: "Distance from rule of thirds",
+  nearest_thirds_distance: "Distance from rule of thirds",
+  edge_margin_min: "Margin from frame edge",
+  subject_sharpness: "Subject sharpness",
+  subject_laplacian_variance: "Subject sharpness",
+  background_laplacian_variance: "Background sharpness",
+  detail_emphasis_index: "Subject vs background detail",
+  sharpness_ratio: "Sharpness ratio",
+  palette_distance_max: "Palette match limit",
 };
+
+function readableEvidence(lines: string[]): string[] {
+  return lines
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !/mapped by|fit_score_min|params\./i.test(line));
+}
+
+/** Prefer the model's evidence sentence; fall back to explanation without duplicating both. */
+function aiReasoning(criterion: CriterionResult): string | null {
+  const evidence = readableEvidence(criterion.evidence);
+  if (evidence.length > 0) return evidence[0];
+  const explanation = criterion.explanation?.trim();
+  if (!explanation) return null;
+  const stripped = explanation.replace(
+    /^[\w\s]+:\s*score\s+\d+(?:\.\d+)?\/100\s*\(label:\s*[^)]+\)\.\s*Evidence:\s*/i,
+    "",
+  ).replace(/\.$/, "");
+  return stripped || explanation;
+}
 
 function measurementDetails(evidence: string[]) {
   const bounds = evidence.flatMap((line) => {
@@ -46,6 +71,7 @@ export default function CriterionRow({ criterion, children }: { criterion: Crite
   const showDetails = details.length > 0;
   const hasPositionAlternatives = details.some(({ key }) => key === "center_offset")
     && details.some(({ key }) => key === "thirds_offset");
+  const reasoning = unavailable || showDetails ? null : aiReasoning(criterion);
   return (
     <li className="flex flex-col gap-2 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -62,19 +88,15 @@ export default function CriterionRow({ criterion, children }: { criterion: Crite
         </div>
       </div>
 
-      {criterion.label && <p className="text-sm text-text-muted">Tone: {criterion.label}</p>}
+      {criterion.label && <p className="text-sm text-text-muted">Matched tones: {criterion.label}</p>}
 
       {unavailable ? (
         <p className="text-sm text-status-review">
-          This criterion could not be evaluated automatically and needs a human review.
+          This check could not finish automatically and needs a human review.
         </p>
-      ) : (
-        !showDetails && criterion.explanation && <p className="text-sm">{criterion.explanation}</p>
-      )}
-
-      {showDetails ? (
+      ) : showDetails ? (
         <details className="text-sm">
-          <summary className="cursor-pointer font-medium text-text-muted">Technical details</summary>
+          <summary className="cursor-pointer font-medium text-text-muted">Why this score</summary>
           {hasPositionAlternatives && (
             <p className="mt-2 text-text-muted">Either position target can pass. The edge margin target applies when configured.</p>
           )}
@@ -83,20 +105,16 @@ export default function CriterionRow({ criterion, children }: { criterion: Crite
               <div key={key} className="flex flex-wrap items-baseline gap-x-2">
                 <dt className="font-medium">{label}</dt>
                 <dd className="tabular-nums">{value}</dd>
-                <dd className="text-text-muted">Passing target {target}</dd>
+                <dd className="text-text-muted">Target {target}</dd>
                 <dd className={passed ? "text-status-pass" : "text-status-fail"}>
-                  {passed ? "OK" : "FAILED"}
+                  {passed ? "OK" : "Needs work"}
                 </dd>
               </div>
             ))}
           </dl>
         </details>
-      ) : criterion.evidence.length > 0 && (
-        <ul className="list-disc pl-5 text-sm text-text-muted">
-          {criterion.evidence.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
+      ) : reasoning && (
+        <p className="text-sm">{reasoning}</p>
       )}
 
       {children}

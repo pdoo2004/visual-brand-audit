@@ -53,7 +53,7 @@ export function formatScore(score: number | null): string {
 const REJECT_TEXT: Record<string, string> = {
   unsupported_format: "Unsupported file format",
   too_many_pixels: "Image is too large to process",
-  animated: "Animated images are not supported",
+  animated: "Multi-frame image could not be read as a still",
   too_small: "Image is too small to analyze",
   extreme_aspect_ratio: "Aspect ratio is too extreme",
   unprocessable: "File could not be read as an image",

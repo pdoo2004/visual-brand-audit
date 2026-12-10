@@ -39,7 +39,8 @@ function JobProgressView({ jobId }: { jobId: string }) {
     <main className="mx-auto max-w-3xl p-6">
       <header className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Analyzing photographs</h1>
+          <p className="text-sm font-semibold tracking-tight text-ink">BrandLens</p>
+          <h1 className="mt-1 text-2xl font-semibold">Analyzing photographs</h1>
           <p className="mt-1 text-sm text-text-muted">
             Job {jobId.slice(0, 8)}
             {status && status.progress.images_total > 0 && ` · ${status.progress.images_total} images queued`}
