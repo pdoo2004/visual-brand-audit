@@ -62,7 +62,6 @@ def _check_vlm_entry(entry):
             f"{cid}: settings.target_tone must be comma-separated text."
         )
 
-    supported = {word.strip().casefold() for word in RECOMMENDED_TONES}
     target_words = {word.strip().casefold() for word in target.split(",")}
 
     if "" in target_words:
@@ -70,20 +69,14 @@ def _check_vlm_entry(entry):
             f"{cid}: target_tone must contain at least one tone "
             "and no empty comma-separated items."
         )
-
-    # Accept any nonempty subset of the recommended tones.
-    unsupported = target_words - supported
-    if unsupported:
-        raise ConfigurationError(
-            f"{cid}: unsupported target tones: "
-            f"{', '.join(sorted(unsupported))}."
-        )
+    # Any nonempty comma-separated tone words are allowed (matches the config UI).
+    # Recommended tones remain the default demo list, not a hard allowlist.
 
 
 def _target_tone_words(entry) -> list[str]:
     """Configured target tone words in rubric order, lowercased, without repeats.
 
-    ``_check_vlm_entry`` has already confirmed every word is a supported tone.
+    ``_check_vlm_entry`` has already confirmed the target tone text is nonempty.
     An entry with no target tone falls back to the full recommended list.
     """
     target = (entry.get("settings") or {}).get("target_tone")

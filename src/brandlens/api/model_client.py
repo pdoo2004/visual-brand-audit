@@ -135,14 +135,20 @@ class ModelClient:
         the locked B1 prompt with the request's target tone; the reply is accepted only when
         ``validate_model_output`` says so.
         """
+        target_tone = _target_tone(request)
+        allowed_tones = tuple(
+            word.strip().casefold()
+            for word in target_tone.split(",")
+            if word.strip()
+        )
         payload = build_chat_request(
-            _render_b1_prompt(_target_tone(request)), image_path.read_bytes(), self._model
+            _render_b1_prompt(target_tone), image_path.read_bytes(), self._model
         )
         attempts = self._max_retries + 1
         last: _Retryable | None = None
         for attempt in range(1, attempts + 1):
             try:
-                return self._attempt(payload)
+                return self._attempt(payload, allowed_tones=allowed_tones)
             except _Retryable as exc:
                 last = exc
                 log.warning(
@@ -156,7 +162,12 @@ class ModelClient:
         assert last is not None
         raise ModelFailure(last.reason, last.message, attempts)
 
-    def _attempt(self, payload: dict) -> ModelResult:
+    def _attempt(
+        self,
+        payload: dict,
+        *,
+        allowed_tones: tuple[str, ...] | None = None,
+    ) -> ModelResult:
         try:
             resp = self._http.post("/chat/completions", json=payload)
         except httpx.TimeoutException as exc:
@@ -168,7 +179,7 @@ class ModelClient:
             raise _Retryable("http_error", f"HTTP {resp.status_code}: {resp.text[:200]}")
 
         text = self._extract_text(resp)
-        result = validate_model_output(text)
+        result = validate_model_output(text, allowed_tones=allowed_tones)
         if not result.ok:
             json_reply = all(error in _JSON_ERRORS for error in result.errors)
             reason: FailureReason = "invalid_json" if json_reply else "invalid_output"

@@ -87,11 +87,22 @@ class ModelOutputValidation:
 def validate_model_output(
     text: str,
     expected_ids: tuple[str, ...] = ("B1",),
+    allowed_tones: tuple[str, ...] | list[str] | None = None,
 ) -> ModelOutputValidation:
-    """Parse one model reply against the rubric criteria it was asked to score."""
+    """Parse one model reply against the rubric criteria it was asked to score.
+
+    ``allowed_tones`` is the rubric target-tone list for this request. When omitted,
+    the recommended demo tones are used so existing callers keep their behavior.
+    """
     unknown = [item for item in expected_ids if item not in CRITERIA]
     if unknown:
         raise KeyError(f"No VLM criterion named {unknown}. MVP model criteria: {sorted(CRITERIA)}")
+
+    tone_allowlist = {
+        word.strip().casefold()
+        for word in (allowed_tones if allowed_tones is not None else RECOMMENDED_TONES)
+        if word.strip()
+    } or set(RECOMMENDED_TONES)
 
     try:
         payload = json.loads(_json_candidate(text))
@@ -118,6 +129,7 @@ def validate_model_output(
             row.tone_label,
             row.id or expected_id,
             fit_score=row.fit_score,
+            allowed=tone_allowlist,
         )
         errors.extend(word_errors)
         if not errors:
@@ -190,7 +202,9 @@ def _tone_words(
     criterion_id: str,
     *,
     fit_score: int | None = None,
+    allowed: set[str] | None = None,
 ) -> tuple[tuple[str, ...], list[str]]:
+    allow = allowed if allowed is not None else _TONE_WORDS
     if not label.strip():
         # Low fit may honestly mean "no target tone words apply."
         if fit_score is not None and fit_score <= 2:
@@ -203,7 +217,7 @@ def _tone_words(
         if not word:
             errors.append(f"{criterion_id} tone_label has an empty word")
             continue
-        if word not in _TONE_WORDS:
+        if word not in allow:
             errors.append(
                 f'{criterion_id} tone_label contains "{word}", which is not a target tone word'
             )
