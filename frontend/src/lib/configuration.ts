@@ -35,6 +35,8 @@ const configurationFilesSchema = z.object({
   analyzer: z.enum(["pipeline", "placeholder"]),
 });
 
+const savedConfigurationSchema = z.object({ filename: z.string() });
+
 export type ConfigurationFiles = z.infer<typeof configurationFilesSchema>;
 
 export function configurationOptionLabel(files: ConfigurationFiles, filename: string): string {
@@ -166,22 +168,32 @@ export async function saveConfiguration(
 ): Promise<string> {
   const errors = validateConfiguration(config);
   if (errors.length) throw new Error(errors.join("\n"));
-  const response = await fetch("/api/v1/configuration/saved", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ filename: configurationSlug(filename), configuration: config }),
-  });
-  if (!response.ok) {
-    const payload: unknown = await response.json().catch(() => null);
-    const detail = payload && typeof payload === "object" && "detail" in payload
-      ? (payload as { detail: unknown }).detail : null;
-    const message = detail && typeof detail === "object" && "message" in detail
-      ? String((detail as { message: unknown }).message)
-      : `Failed to save configuration (HTTP ${response.status}).`;
-    throw new Error(message);
+  return writeConfiguration(config, filename);
+}
+
+export async function uploadConfiguration(file: File): Promise<{ filename: string; name: string }> {
+  const contents = await file.text();
+  let configuration: unknown;
+  try {
+    configuration = JSON.parse(contents);
+  } catch {
+    throw new Error("The file contains invalid JSON.");
   }
-  const payload = await response.json() as { filename: string };
-  return payload.filename;
+
+  const parsed = configurationSchema.safeParse(configuration);
+  if (!parsed.success) throw new Error(z.prettifyError(parsed.error));
+
+  const label = file.name.replace(/^brand_standards_/i, "").replace(/\.json$/i, "");
+  const filename = await writeConfiguration(parsed.data, label);
+  return { filename, name: parsed.data.name };
+}
+
+async function writeConfiguration(config: BrandConfiguration, label: string): Promise<string> {
+  const saved = await request("/configuration/saved", savedConfigurationSchema, {
+    method: "POST",
+    json: { filename: configurationSlug(label), configuration: config },
+  });
+  return saved.filename;
 }
 
 export function exportConfiguration(config: BrandConfiguration, filename: string): void {
