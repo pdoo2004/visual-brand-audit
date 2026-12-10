@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Card, Button } from "../components/ui";
 import {
@@ -9,6 +9,7 @@ import {
   redistributeCriterionWeights,
   getConfiguration,
   listConfigurations,
+  uploadConfiguration,
   validateConfiguration,
   type BrandConfiguration,
   type ConfigurationFiles,
@@ -63,9 +64,12 @@ export default function ConfigurationPage() {
   const [loadingError, setLoadingError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const noticeDialog = useRef<HTMLDialogElement>(null);
+  const uploadInput = useRef<HTMLInputElement>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string> | null>(null);
   const [filename, setFilename] = useState("custom");
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const writing = saving || uploading;
   const draft = editing ? editDraft : original;
 
   useEffect(() => {
@@ -184,21 +188,50 @@ export default function ConfigurationPage() {
     }
   }
 
+  function addSavedConfiguration(filename: string, name: string) {
+    setFiles((current) => current && ({
+      ...current,
+      files: [...new Set([...current.files, filename])].sort(),
+      names: { ...current.names, [filename]: name },
+    }));
+  }
+
   async function saveToConfig() {
-    if (!editing || !exportDraft || errors.length > 0 || saving) return;
+    if (!editing || !exportDraft || errors.length > 0 || writing) return;
     setSaving(true);
     try {
       const saved = await saveConfiguration(exportDraft, filename);
-      setFiles((current) => current && ({
-        ...current,
-        files: [...new Set([...current.files, saved])].sort(),
-        names: { ...current.names, [saved]: exportDraft.name },
-      }));
+      addSavedConfiguration(saved, exportDraft.name);
       setNotice(`Saved as config/${saved}. Select it from the Configuration file dropdown on the analysis page.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Save failed.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function uploadFiles(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const selectedFiles = Array.from(input.files ?? []);
+    input.value = "";
+    if (writing || selectedFiles.length === 0) return;
+
+    setUploading(true);
+    const results: string[] = [];
+    try {
+      for (const file of selectedFiles) {
+        try {
+          const saved = await uploadConfiguration(file);
+          addSavedConfiguration(saved.filename, saved.name);
+          results.push(`${file.name} added as ${saved.filename}.`);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Upload failed.";
+          results.push(`${file.name} could not be added. ${message}`);
+        }
+      }
+      setNotice(results.join("\n\n"));
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -209,33 +242,40 @@ export default function ConfigurationPage() {
           <Link to={{ pathname: "/", search: searchParams.toString() }} className="text-sm underline">← Back to analysis</Link>
           <h1 className="mt-3 text-2xl font-semibold">Brand standards configuration</h1>
         </div>
-        {editing && <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={!original || !changed || saving} onClick={() => {
-            if (original) {
-              setDraft(structuredClone(original));
-              setSelectedIds(new Set(original.criteria.map((criterion) => criterion.criterion_id)));
-            }
-            setNotice(null);
-          }}>Reset changes</Button>
-          <Button disabled={!exportDraft || errors.length > 0 || saving} onClick={download}>Download JSON</Button>
-          <Button disabled={!exportDraft || errors.length > 0 || saving} onClick={() => void saveToConfig()}>
-            {saving ? "Saving…" : "Save as new file"}
+        <div className="flex flex-wrap gap-2">
+          {editing && <>
+            <Button variant="secondary" disabled={!original || !changed || writing} onClick={() => {
+              if (original) {
+                setDraft(structuredClone(original));
+                setSelectedIds(new Set(original.criteria.map((criterion) => criterion.criterion_id)));
+              }
+              setNotice(null);
+            }}>Reset changes</Button>
+            <Button disabled={!exportDraft || errors.length > 0 || writing} onClick={download}>Download JSON</Button>
+          </>}
+          <input ref={uploadInput} type="file" accept=".json,application/json" multiple hidden
+            onChange={(event) => void uploadFiles(event)} />
+          <Button variant="secondary" disabled={!files || writing} onClick={() => uploadInput.current?.click()}>
+            {uploading ? "Uploading…" : "Upload JSON"}
           </Button>
-        </div>}
+          {editing && <Button disabled={!exportDraft || errors.length > 0 || writing} onClick={() => void saveToConfig()}>
+            {saving ? "Saving…" : "Save to config folder"}
+          </Button>}
+        </div>
       </div>
 
       <Card className="mb-5 flex flex-wrap items-end gap-4">
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium">
           {editing ? "Base configuration file" : "Configuration file"}
           <select className={inputStyle} value={source ?? files?.active ?? ""}
-            disabled={!files || saving} onChange={(event) => selectFile(event.target.value)}>
+            disabled={!files || writing} onChange={(event) => selectFile(event.target.value)}>
             {files ? [files.active, ...files.files.filter((file) => file !== files.active)].map((file) => (
               <option key={file} value={file}>{configurationOptionLabel(files, file)}{file === files.active ? " (active)" : ""}</option>
             )) : <option value="">Active configuration</option>}
           </select>
         </label>
         <Button variant="secondary" role="switch" aria-label="Edit configuration"
-          aria-checked={editing} disabled={(!draft && !editing) || saving} onClick={() => setEditing(!editing)}>
+          aria-checked={editing} disabled={(!draft && !editing) || writing} onClick={() => setEditing(!editing)}>
           {editing ? "Switch to view" : "Switch to edit"}
         </Button>
         {fileError && <p role="alert" className="basis-full text-sm text-status-fail">{fileError}</p>}
@@ -243,14 +283,14 @@ export default function ConfigurationPage() {
       {!draft && !loadingError && <p role="status">Loading brand configuration…</p>}
       {loadingError && <p role="alert" className="text-status-fail">{loadingError}</p>}
       {draft && (
-        <fieldset aria-label="Brand configuration" disabled={!editing || saving} className="min-w-0 flex flex-col gap-5">
+        <fieldset aria-label="Brand configuration" disabled={!editing || writing} className="min-w-0 flex flex-col gap-5">
           {editing && <Card className="flex flex-col gap-4">
-            <h2 className="text-lg font-semibold">Export settings</h2>
+            <h2 className="text-lg font-semibold">File settings</h2>
             <label className="flex flex-col gap-1 text-sm font-medium">Configuration filename label
               <input className={inputStyle} value={filename} onChange={(event) => setFilename(event.target.value)}
                 placeholder="my-brand" />
             </label>
-            <p className="text-xs text-text-muted">Saving creates a unique file. Local server saving requires BRANDLENS_ENABLE_CONFIG_SAVE=1.</p>
+            <p className="text-xs text-text-muted">Saving and uploading create new files. Server writes require <code>BRANDLENS_ENABLE_CONFIG_SAVE=1</code>.</p>
           </Card>}
           <Card className="flex flex-col gap-4">
             <h2 className="text-lg font-semibold">General settings</h2>
@@ -379,8 +419,8 @@ export default function ConfigurationPage() {
       )}
       <dialog ref={noticeDialog} onClose={() => setNotice(null)}
         aria-label="Configuration status" aria-describedby="configuration-notice"
-        className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-lg border border-line bg-surface p-5 text-ink shadow-lg backdrop:bg-black/50">
-        <p id="configuration-notice" className="break-words text-sm">{notice}</p>
+        className="m-auto max-h-[calc(100%_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-lg border border-line bg-surface p-5 text-ink shadow-lg backdrop:bg-black/50">
+        <p id="configuration-notice" className="whitespace-pre-wrap break-words text-sm">{notice}</p>
         <form method="dialog" className="mt-4 flex justify-end">
           <Button type="submit">OK</Button>
         </form>
